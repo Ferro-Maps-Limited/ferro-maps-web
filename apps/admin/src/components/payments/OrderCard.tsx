@@ -9,6 +9,7 @@ import {
   parsePounds,
   providerName,
   safeLink,
+  type AssigneeLook,
   type Driver,
   type Order,
 } from '../../lib/paymentDesk'
@@ -20,6 +21,7 @@ interface OrderCardProps {
   driver: Driver | null | undefined
   assignee: string | null
   assignees: string[]
+  look: AssigneeLook
   busy: string | null
   run: Run
   onAssign: (assignee: string | null) => Promise<void>
@@ -123,7 +125,7 @@ export default function OrderCard(props: OrderCardProps) {
     : props.assignees
 
   return (
-    <article className="rounded-card border border-border-default bg-white shadow-sm">
+    <article className={`rounded-card border border-l-[6px] border-border-default bg-white shadow-sm ${props.look.stripe}`}>
       <header className="flex flex-wrap items-start justify-between gap-3 border-b border-border-subtle px-5 py-4">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
@@ -138,6 +140,7 @@ export default function OrderCard(props: OrderCardProps) {
         </div>
         <label className="flex items-center gap-2 text-sm text-text-tertiary">
           Assigned
+          <span aria-hidden className={`h-3 w-3 shrink-0 rounded-full ${props.look.dot}`} />
           <select
             value={props.assignee ?? ''}
             disabled={busy === `assign:${order.id}`}
@@ -145,7 +148,7 @@ export default function OrderCard(props: OrderCardProps) {
               const next = event.target.value || null
               void props.run(`assign:${order.id}`, () => props.onAssign(next), next ? `Assigned to ${next}.` : 'Unassigned.')
             }}
-            className={`${inputClass} py-1.5 font-semibold text-text-primary`}
+            className={`rounded-button border border-border-strong px-3 py-1.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-ferro-primary ${props.look.chip}`}
           >
             <option value="">Unassigned</option>
             {options.map((name) => (

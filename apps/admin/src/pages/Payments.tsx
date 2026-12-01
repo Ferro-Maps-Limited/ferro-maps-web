@@ -5,6 +5,7 @@ import MoneyPanel from '../components/payments/MoneyPanel'
 import MoneyRecord from '../components/payments/MoneyRecord'
 import OrderCard from '../components/payments/OrderCard'
 import AssigneeEditor from '../components/payments/AssigneeEditor'
+import AssigneeFilter from '../components/payments/AssigneeFilter'
 import { db } from '../lib/firebase'
 import {
   assignOrder,
@@ -18,6 +19,8 @@ import {
 import {
   DEFAULT_ASSIGNEES,
   ORDER_TABS,
+  assigneeColours,
+  assigneeLook,
   cleanAssignees,
   inTab,
   millis,
@@ -63,6 +66,8 @@ export default function Payments() {
   const [balanceSets, setBalanceSets] = useState<MoneyRecordRow[]>([])
   const [drivers, setDrivers] = useState<Record<string, Driver | null>>({})
   const [tab, setTab] = useState<OrderTab>('todo')
+  // Whose orders to show: everyone (undefined), nobody's yet (null) or one name.
+  const [who, setWho] = useState<string | null | undefined>(undefined)
   const [editingNames, setEditingNames] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
@@ -172,7 +177,14 @@ export default function Payments() {
   }
 
   const sorted = useMemo(() => sortOrders(orders), [orders])
-  const shown = sorted.filter((order) => inTab(order, tab))
+  const colours = useMemo(() => assigneeColours(assignees), [assignees])
+  const inThisTab = sorted.filter((order) => inTab(order, tab))
+  const assignedTo = (order: Order) => assignments[order.id] ?? null
+  // Names no longer on the list still show while orders carry them.
+  const people = [...new Set([...assignees, ...inThisTab.map(assignedTo).filter((name): name is string => !!name)])]
+  // A name that has no orders in this tab drops back to everyone.
+  const showing = typeof who === 'string' && !people.includes(who) ? undefined : who
+  const shown = showing === undefined ? inThisTab : inThisTab.filter((order) => assignedTo(order) === showing)
   const openCount = orders.filter((order) => order.status === 'open').length
   const record = useMemo(
     () => [...topUps, ...balanceSets].sort((a, b) => b.createdAtMs - a.createdAtMs).slice(0, 30),
@@ -250,6 +262,15 @@ export default function Payments() {
             )}
           </div>
 
+          <AssigneeFilter
+            people={people}
+            colours={colours}
+            counts={(name) => inThisTab.filter((order) => assignedTo(order) === name).length}
+            total={inThisTab.length}
+            showing={showing}
+            onShow={setWho}
+          />
+
           {editingNames && (
             <AssigneeEditor
               names={assignees}
@@ -262,7 +283,9 @@ export default function Payments() {
 
           {shown.length === 0 ? (
             <p className="rounded-card border border-dashed border-border-default px-4 py-8 text-center text-sm text-text-tertiary">
-              {tab === 'todo' ? 'No orders to pay.' : 'No orders here yet.'}
+              {showing !== undefined && inThisTab.length > 0
+                ? showing === null ? 'No unassigned orders here.' : `No orders here for ${showing}.`
+                : tab === 'todo' ? 'No orders to pay.' : 'No orders here yet.'}
             </p>
           ) : (
             shown.map((order) => (
@@ -270,8 +293,9 @@ export default function Payments() {
                 key={order.id}
                 order={order}
                 driver={order.uid ? drivers[order.uid] : null}
-                assignee={assignments[order.id] ?? null}
+                assignee={assignedTo(order)}
                 assignees={assignees}
+                look={assigneeLook(assignedTo(order), colours)}
                 busy={busy}
                 run={run}
                 onAssign={(assignee) => assignOrder(order.id, assignee)}

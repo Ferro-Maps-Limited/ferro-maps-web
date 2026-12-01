@@ -235,3 +235,58 @@ export function cleanAssignees(names: unknown): string[] {
   }
   return out
 }
+
+export interface AssigneeLook {
+  dot: string
+  stripe: string
+  chip: string
+}
+
+// Each name gets its own colour. Written out in full so Tailwind keeps the
+// classes. No greens, reds or ambers: those already mean paid, failed and waiting.
+const ASSIGNEE_LOOKS: AssigneeLook[] = [
+  { dot: 'bg-violet-500', stripe: 'border-l-violet-500', chip: 'bg-violet-100 text-violet-900' },
+  { dot: 'bg-sky-500', stripe: 'border-l-sky-500', chip: 'bg-sky-100 text-sky-900' },
+  { dot: 'bg-orange-500', stripe: 'border-l-orange-500', chip: 'bg-orange-100 text-orange-900' },
+  { dot: 'bg-pink-500', stripe: 'border-l-pink-500', chip: 'bg-pink-100 text-pink-900' },
+  { dot: 'bg-teal-500', stripe: 'border-l-teal-500', chip: 'bg-teal-100 text-teal-900' },
+  { dot: 'bg-indigo-500', stripe: 'border-l-indigo-500', chip: 'bg-indigo-100 text-indigo-900' },
+  { dot: 'bg-lime-500', stripe: 'border-l-lime-500', chip: 'bg-lime-100 text-lime-900' },
+  { dot: 'bg-fuchsia-500', stripe: 'border-l-fuchsia-500', chip: 'bg-fuchsia-100 text-fuchsia-900' },
+  { dot: 'bg-cyan-500', stripe: 'border-l-cyan-500', chip: 'bg-cyan-100 text-cyan-900' },
+  { dot: 'bg-stone-500', stripe: 'border-l-stone-500', chip: 'bg-stone-200 text-stone-900' },
+]
+
+export const UNASSIGNED_LOOK: AssigneeLook = {
+  dot: 'border border-dashed border-neutral-400 bg-white',
+  stripe: 'border-l-neutral-200',
+  chip: 'bg-surface-sunken text-text-secondary',
+}
+
+function nameSlot(name: string): number {
+  let hash = 0
+  for (const ch of name.toLowerCase()) hash = (hash * 31 + (ch.codePointAt(0) ?? 0)) >>> 0
+  return hash % ASSIGNEE_LOOKS.length
+}
+
+/* A colour per name: the name's own one, or the next free one when an earlier
+   name has it, so the first ten names never share. A name keeps its colour
+   when others are added or removed, unless it was sharing. */
+export function assigneeColours(names: string[]): Map<string, AssigneeLook> {
+  const taken = new Set<number>()
+  const out = new Map<string, AssigneeLook>()
+  for (const name of names) {
+    let slot = nameSlot(name)
+    for (let tries = 0; tries < ASSIGNEE_LOOKS.length && taken.has(slot); tries++) {
+      slot = (slot + 1) % ASSIGNEE_LOOKS.length
+    }
+    taken.add(slot)
+    out.set(name, ASSIGNEE_LOOKS[slot])
+  }
+  return out
+}
+
+export function assigneeLook(name: string | null, colours: Map<string, AssigneeLook>): AssigneeLook {
+  if (!name) return UNASSIGNED_LOOK
+  return colours.get(name) ?? ASSIGNEE_LOOKS[nameSlot(name)]
+}

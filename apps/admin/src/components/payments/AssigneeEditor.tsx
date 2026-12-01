@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { X } from 'lucide-react'
-import { cleanAssignees } from '../../lib/paymentDesk'
+import { assigneeColours, assigneeLook, cleanAssignees } from '../../lib/paymentDesk'
 
 type Run = (id: string, work: () => Promise<void>, ok: string) => Promise<boolean>
 
@@ -16,6 +16,7 @@ export default function AssigneeEditor({
 }) {
   const [draft, setDraft] = useState(names)
   const [adding, setAdding] = useState('')
+  const colours = assigneeColours(draft)
 
   function add() {
     const next = cleanAssignees([...draft, adding])
@@ -26,15 +27,20 @@ export default function AssigneeEditor({
   return (
     <div className="rounded-card border border-border-default bg-white p-4">
       <p className="text-sm font-semibold text-text-primary">Who can be assigned</p>
+      <p className="mt-0.5 text-xs text-text-tertiary">Each name has its own colour on the orders.</p>
       <div className="mt-2 flex flex-wrap gap-2">
         {draft.length === 0 && <span className="text-sm text-text-tertiary">No names yet.</span>}
         {draft.map((name) => (
-          <span key={name} className="inline-flex items-center gap-1 rounded-full bg-surface-sunken py-1 pl-3 pr-1 text-sm font-semibold text-text-primary">
+          <span
+            key={name}
+            className={`inline-flex items-center gap-1.5 rounded-full py-1 pl-2.5 pr-1 text-sm font-semibold ${assigneeLook(name, colours).chip}`}
+          >
+            <span aria-hidden className={`h-2.5 w-2.5 rounded-full ${assigneeLook(name, colours).dot}`} />
             {name}
             <button
               type="button"
               aria-label={`Remove ${name}`}
-              className="inline-flex h-5 w-5 items-center justify-center rounded-full text-text-tertiary hover:bg-neutral-200 hover:text-text-primary"
+              className="inline-flex h-5 w-5 items-center justify-center rounded-full opacity-70 hover:bg-white/60 hover:opacity-100"
               onClick={() => setDraft(draft.filter((item) => item !== name))}
             >
               <X size={12} aria-hidden />
