@@ -55,6 +55,10 @@ export const PAYMENT_NOTIFICATIONS = "paymentNotifications";
 export const PAYMENT_ALERT_MARKERS = "paymentAlertMarkers";
 export const AUTHORITY_ACTIONS = "authorityPaymentActionRequests";
 export const FUNDING_TOPUPS = "fundingTopUpRequests";
+export const FUNDING_BALANCE_REQUESTS = "fundingBalanceRequests";
+export const STRIPE_BALANCE_REQUESTS = "stripeBalanceRequests";
+export const STRIPE_BALANCE = "funding/stripe";
+export const DRIVER_EMAIL_REQUESTS = "driverEmailRequests";
 export const PAYMENTS_CONFIG = "config/parkingPayments";
 
 /**

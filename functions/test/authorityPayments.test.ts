@@ -4,7 +4,14 @@ import {Timestamp} from "firebase-admin/firestore";
 import {EXPECTED_STRIPE_ACCOUNT_ID} from "../src/parking/stripeClient";
 import {refundIdempotencyKey} from "../src/parking/contract";
 import {runParkingPaymentRequest, type ParkingStripe, type PaymentIntentShape} from "../src/parking/payments";
-import {handleAuthorityAction, handleFundingTopUp, expireDueAuthorityJobs} from "../src/parking/authorityDesk";
+import {
+  handleAuthorityAction,
+  handleFundingBalance,
+  handleFundingTopUp,
+  expireDueAuthorityJobs,
+} from "../src/parking/authorityDesk";
+import {handleDriverEmailRequest} from "../src/parking/driverEmail";
+import {handleStripeBalanceRequest} from "../src/parking/stripeBalance";
 import {ensureAuthorityJob} from "../src/parking/authorityJobs";
 import {deliverNotification} from "../src/parking/notices";
 import {clearDb, testDb} from "./support";
@@ -61,6 +68,7 @@ async function seed(balancePence: number, paused = false): Promise<void> {
     operator: "RingGo",
     locationCode: "12345",
     name: "Yard",
+    addr: "1 High Street, Leeds LS1 1AA",
     parkingPence: 450,
     paymentUrl: "https://www.myringgo.com/location/12345",
   });
@@ -153,6 +161,7 @@ describe("authority payments", () => {
     assert.equal(job?.feePence, 167);
     assert.equal(job?.stripeChargePence, 7);
     assert.equal(job?.zone, "Yard");
+    assert.equal(job?.address, "1 High Street, Leeds LS1 1AA");
     assert.equal(job?.paymentUrl, "https://www.myringgo.com/location/12345");
     assert.equal(JSON.stringify(job).includes("4111"), false);
     const paymentDoc = (await db.collection("parkingPayments").doc("pi_job1").get()).data();
@@ -327,5 +336,141 @@ describe("authority payments", () => {
     await deliverNotification(db, "pi_job1:paid", deps);
     assert.deepEqual(sent, ["ada@example.com,pay@ferromaps.com"]);
     assert.equal((await db.collection("paymentNotifications").doc("pi_job1:paid").get()).get("status"), "sent");
+  });
+
+  async function paidJob(balancePence: number): Promise<void> {
+    const db = testDb(PROJECT);
+    await seed(balancePence, false);
+    const payment = shape();
+    const mocked = mockStripe(payment);
+    await createParking(mocked.stripe);
+    payment.status = "succeeded";
+    const confirm = db.collection("parkingPaymentRequests").doc("pi_job1_confirm");
+    await confirm.set({
+      v: 1, action: "confirm", status: "pending", createdAt: Timestamp.now(), uid: "alice",
+      paymentId: "pi_job1", paymentIntentId: "pi_job1", originalRequestId: "req-visit-1",
+    });
+    await runParkingPaymentRequest(db, mocked.stripe, confirm, PUBLISHABLE);
+  }
+
+  it("moves the balance to the bank figure once, records the change, and opens a queued job", async () => {
+    const db = testDb(PROJECT);
+    await paidJob(100);
+    assert.equal((await db.collection("authorityPayments").doc("pi_job1").get()).get("status"), "queued");
+
+    const up = db.collection("fundingBalanceRequests").doc("bal-1");
+    await up.set({
+      requestedBy: "admin", requestedByEmail: "desk@ferromaps.com", balancePence: 50_000,
+      note: "bank check", status: "pending", createdAt: Timestamp.now(),
+    });
+    await handleFundingBalance(db, up);
+    await handleFundingBalance(db, up);
+    const done = (await up.get()).data();
+    assert.equal(done?.status, "done");
+    assert.equal(done?.previousBalancePence, 100);
+    assert.equal(done?.changePence, 49_900);
+    const adjust = await db.collection("fundingLedger").doc("adjust:bal-1").get();
+    assert.equal(adjust.get("kind"), "adjust_up");
+    assert.equal(adjust.get("amountPence"), 49_900);
+    assert.equal((await db.collection("authorityPayments").doc("pi_job1").get()).get("status"), "open");
+    let state = (await db.doc("funding/state").get()).data();
+    assert.equal(state?.balancePence, 50_000);
+    assert.equal(state?.reservedPence, 450);
+    assert.equal(state?.paused, false);
+
+    const down = db.collection("fundingBalanceRequests").doc("bal-2");
+    await down.set({requestedBy: "admin", balancePence: 20_000, status: "pending", createdAt: Timestamp.now()});
+    await handleFundingBalance(db, down);
+    assert.equal((await db.collection("fundingLedger").doc("adjust:bal-2").get()).get("kind"), "adjust_down");
+    assert.equal((await down.get()).get("changePence"), -30_000);
+    state = (await db.doc("funding/state").get()).data();
+    assert.equal(state?.balancePence, 20_000);
+    assert.equal(state?.reservedPence, 450);
+
+    const same = db.collection("fundingBalanceRequests").doc("bal-3");
+    await same.set({requestedBy: "admin", balancePence: 20_000, status: "pending", createdAt: Timestamp.now()});
+    await handleFundingBalance(db, same);
+    assert.equal((await same.get()).get("changePence"), 0);
+    assert.equal((await db.collection("fundingLedger").doc("adjust:bal-3").get()).exists, false);
+
+    const bad = db.collection("fundingBalanceRequests").doc("bal-4");
+    await bad.set({requestedBy: "admin", balancePence: -5, status: "pending", createdAt: Timestamp.now()});
+    await handleFundingBalance(db, bad);
+    assert.equal((await bad.get()).get("status"), "error");
+    assert.equal((await db.doc("funding/state").get()).get("balancePence"), 20_000);
+  });
+
+  it("emails the driver where the order is, at most once a minute", async () => {
+    const db = testDb(PROJECT);
+    await paidJob(100_000);
+    const now = Date.now();
+    const first = db.collection("driverEmailRequests").doc("e-1");
+    await first.set({requestedBy: "admin", paymentIntentId: "pi_job1", status: "pending", createdAt: Timestamp.now()});
+    await handleDriverEmailRequest(db, first, now);
+    await handleDriverEmailRequest(db, first, now);
+    assert.equal((await first.get()).get("status"), "done");
+    const mail = (await db.collection("paymentNotifications").doc("pi_job1:desk:e-1").get()).data();
+    assert.equal(mail?.channel, "email");
+    assert.equal(mail?.event, "desk_paid");
+    assert.equal(mail?.uid, "alice");
+    assert.equal(mail?.subject, "Your Ferro Maps payment");
+    assert.equal(mail?.status, "pending");
+    let job = (await db.collection("authorityPayments").doc("pi_job1").get()).data();
+    assert.equal(job?.driverEmailCount, 1);
+
+    const again = db.collection("driverEmailRequests").doc("e-2");
+    await again.set({requestedBy: "admin", paymentIntentId: "pi_job1", status: "pending", createdAt: Timestamp.now()});
+    await handleDriverEmailRequest(db, again, now + 10_000);
+    assert.equal((await again.get()).get("status"), "error");
+    assert.equal((await db.collection("paymentNotifications").doc("pi_job1:desk:e-2").get()).exists, false);
+
+    const later = db.collection("driverEmailRequests").doc("e-3");
+    await later.set({requestedBy: "admin", paymentIntentId: "pi_job1", status: "pending", createdAt: Timestamp.now()});
+    await handleDriverEmailRequest(db, later, now + 61_000);
+    assert.equal((await later.get()).get("status"), "done");
+    job = (await db.collection("authorityPayments").doc("pi_job1").get()).data();
+    assert.equal(job?.driverEmailCount, 2);
+
+    const missing = db.collection("driverEmailRequests").doc("e-4");
+    await missing.set({requestedBy: "admin", paymentIntentId: "pi_nope", status: "pending", createdAt: Timestamp.now()});
+    await handleDriverEmailRequest(db, missing, now);
+    assert.equal((await missing.get()).get("error"), "We couldn't find this order.");
+  });
+
+  it("keeps Ferro's Stripe balance in pence and reuses a read under 30 seconds old", async () => {
+    const db = testDb(PROJECT);
+    let reads = 0;
+    const read = async () => {
+      reads += 1;
+      return {
+        livemode: true,
+        available: [{amount: 12_345, currency: "gbp"}, {amount: 99, currency: "eur"}],
+        pending: [{amount: -200, currency: "gbp"}, {amount: 700, currency: "gbp"}],
+      };
+    };
+    const now = Date.now();
+    const first = db.collection("stripeBalanceRequests").doc("s-1");
+    await first.set({requestedBy: "admin", status: "pending", createdAt: Timestamp.now()});
+    await handleStripeBalanceRequest(db, first, read, now);
+    const stored = (await db.doc("funding/stripe").get()).data();
+    assert.equal(stored?.availablePence, 12_345);
+    assert.equal(stored?.pendingPence, 500);
+    assert.equal(stored?.livemode, true);
+    assert.equal((await first.get()).get("status"), "done");
+
+    const soon = db.collection("stripeBalanceRequests").doc("s-2");
+    await soon.set({requestedBy: "admin", status: "pending", createdAt: Timestamp.now()});
+    await handleStripeBalanceRequest(db, soon, read, now + 5_000);
+    assert.equal(reads, 1);
+    assert.equal((await soon.get()).get("status"), "done");
+
+    const broken = db.collection("stripeBalanceRequests").doc("s-3");
+    await broken.set({requestedBy: "admin", status: "pending", createdAt: Timestamp.now()});
+    await handleStripeBalanceRequest(db, broken, async () => {
+      throw new Error("network");
+    }, now + 60_000);
+    assert.equal((await broken.get()).get("status"), "error");
+    assert.equal((await broken.get()).get("error"), "We couldn't read the Stripe balance.");
+    assert.equal((await db.doc("funding/stripe").get()).get("availablePence"), 12_345);
   });
 });

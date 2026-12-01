@@ -26,6 +26,9 @@ export async function clearDb(db: Firestore): Promise<void> {
     "paymentAlertMarkers",
     "authorityPaymentActionRequests",
     "fundingTopUpRequests",
+    "fundingBalanceRequests",
+    "stripeBalanceRequests",
+    "driverEmailRequests",
     "config",
     "stripeWebhookEvents",
   ];
