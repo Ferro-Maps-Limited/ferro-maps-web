@@ -9,8 +9,14 @@ import {
 } from "./contract";
 import {assertNoCardData} from "./cardGuard";
 import {deadlineSoonNotice, readNotices, writeMissingNotices} from "./notices";
-import {TOPUP_MAX_PENCE} from "./fundingMath";
-import {drainAuthorityQueue, ensureAuthorityJob, noticeInput, recordTopUp} from "./authorityJobs";
+import {BALANCE_MAX_PENCE, TOPUP_MAX_PENCE} from "./fundingMath";
+import {
+  drainAuthorityQueue,
+  ensureAuthorityJob,
+  noticeInput,
+  recordTopUp,
+  setFundingBalance,
+} from "./authorityJobs";
 import {commitPaymentStatus} from "./payments";
 import {refundDriverCharge, type RefundClient} from "./refunds";
 
@@ -136,6 +142,39 @@ export async function handleFundingTopUp(
   await recordTopUp(db, requestRef.id, amount, nowMs);
   await drainAuthorityQueue(db, nowMs);
   await requestRef.update({status: "done", completedAt: FieldValue.serverTimestamp()});
+}
+
+/*
+ * Staff typed in the bank balance. The ledger moves to it (adjust_up or
+ * adjust_down), and queued jobs open if it went up.
+ */
+export async function handleFundingBalance(
+  db: Firestore,
+  requestRef: DocumentReference,
+  nowMs = Date.now(),
+): Promise<void> {
+  const snap = await requestRef.get();
+  if (!snap.exists || snap.get("status") !== "pending") return;
+  const data = snap.data() ?? {};
+  try {
+    assertNoCardData(data);
+  } catch {
+    await failRequest(requestRef, "This balance isn't valid.");
+    return;
+  }
+  const note = data.note;
+  if (note !== undefined && (typeof note !== "string" || note.length > 200)) {
+    await failRequest(requestRef, "The note is too long.");
+    return;
+  }
+  const amount = data.balancePence;
+  if (typeof amount !== "number" || !Number.isSafeInteger(amount) || amount < 0 || amount > BALANCE_MAX_PENCE) {
+    await failRequest(requestRef, "Enter a bank balance between £0 and £100,000.");
+    return;
+  }
+  if (await setFundingBalance(db, requestRef, amount, nowMs)) {
+    await drainAuthorityQueue(db, nowMs);
+  }
 }
 
 export async function expireDueAuthorityJobs(

@@ -4,7 +4,7 @@ import {FieldValue, Firestore, Timestamp, DocumentReference, DocumentSnapshot} f
 import Stripe from "stripe";
 import {londonDayKey} from "../admin/london";
 import {followPaymentStatus, operatorPaymentUrl, type JobOutcome} from "./authorityJobs";
-import {assertNoCardData} from "./cardGuard";
+import {assertNoCardData, redactCardNumbers} from "./cardGuard";
 import {
   CONGESTION_PAY_URL,
   CONGESTION_ROAD_CHARGE_ID,
@@ -130,6 +130,8 @@ interface PricedPlace {
   paymentUrl: string;
   /* A price list's band, e.g. "Up to 2 hours, Mon–Sat 8am–6pm". Staff buy this. */
   tariffBand?: string | null;
+  /* The car park's street address, for the desk. */
+  address?: string | null;
 }
 
 /* The running stay that added time joins: when it began, when it is paid until, and its parking paid so far. */
@@ -365,6 +367,7 @@ async function loadPlace(
       locationCode: typeof locationCode === "string" ? locationCode : null,
       name: shortText(snap.get("name"), 80),
       paymentUrl: operatorPaymentUrl(placeOperator, snap.get("paymentUrl")),
+      address: placeAddress(snap.get("addr") ?? snap.get("address")),
     }, maxPence);
   }
   // Every other payable car park: Ferro takes the payment and pays the operator.
@@ -403,6 +406,7 @@ async function loadPlace(
       locationCode: sheetLocationCode(sheetPlace),
       name: shortText(sheetPlace.n, 80),
       paymentUrl: sheetPaymentUrl(sheetPlace, placeOperator, (op) => operatorPaymentUrl(op, null)),
+      address: placeAddress(sheetPlace.addr),
     }, maxPence), maxMinutes, tariffBand: stay.tariffBand ?? null};
   }
   if (!snap.exists) {
@@ -420,6 +424,7 @@ function pricedPlace(
     locationCode: string | null;
     name: string | null;
     paymentUrl: string;
+    address?: string | null;
   },
   maxPence: number,
 ): PricedPlace {
@@ -443,7 +448,14 @@ function pricedPlace(
     locationCode: code,
     zone: base.name ?? (code ? `${base.operator} ${code}` : base.operator),
     paymentUrl: base.paymentUrl,
+    address: base.address ?? null,
   };
+}
+
+/* The street address the desk shows, without card-like numbers. */
+function placeAddress(value: unknown): string | null {
+  const text = shortText(value, 200);
+  return text ? redactCardNumbers(text) : null;
 }
 
 async function getOrCreateCustomer(db: Firestore, stripe: ParkingStripe, uid: string): Promise<string> {
@@ -1022,6 +1034,7 @@ async function createPayment(
         ...(extending ? {extendsPaymentId} : {}),
         zone: place.zone,
         paymentUrl: place.paymentUrl,
+        ...(place.address ? {address: place.address} : {}),
         occurredOn: londonDayKey(new Date()),
         failureReason: null,
         createdAt: FieldValue.serverTimestamp(),

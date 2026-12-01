@@ -1,5 +1,5 @@
 import * as logger from "firebase-functions/logger";
-import {FieldValue, Firestore, Timestamp, Transaction} from "firebase-admin/firestore";
+import {DocumentReference, FieldValue, Firestore, Timestamp, Transaction} from "firebase-admin/firestore";
 import {londonDayKey} from "../admin/london";
 import {assertNoCardData, redactCardNumbers} from "./cardGuard";
 import {
@@ -18,6 +18,7 @@ import {
 import {
   applyLedger,
   availablePence,
+  balanceAdjustment,
   fundingAlerts,
   fundingStateFromData,
   fundingStateToData,
@@ -261,6 +262,7 @@ export async function ensureAuthorityJob(
       visitId: text(pay.get("visitId")) || null,
       operator: text(pay.get("operator")) || null,
       locationCode: text(pay.get("locationCode")) || null,
+      address: redactCardNumbers(text(pay.get("address"))).slice(0, 200) || null,
       durationMinutes: pence(pay.get("durationMinutes")),
       extendsPaymentId: text(pay.get("extendsPaymentId")) || null,
       tariffBand: text(pay.get("tariffBand")) || null,
@@ -568,5 +570,34 @@ export async function recordTopUp(
       requestId,
     };
     await applyFunding(tx, db, day, before, [entry], null, []);
+  });
+}
+
+/*
+ * Moves the balance to the bank figure staff typed in, and closes the request
+ * in the same transaction, so a retried trigger can't apply it twice. False
+ * when the request was already handled.
+ */
+export async function setFundingBalance(
+  db: Firestore,
+  requestRef: DocumentReference,
+  targetPence: number,
+  nowMs = Date.now(),
+): Promise<boolean> {
+  const day = dayOf(nowMs);
+  return db.runTransaction(async (tx) => {
+    const request = await tx.get(requestRef);
+    if (!request.exists || request.get("status") !== "pending") return false;
+    const stateSnap = await tx.get(db.doc(FUNDING_STATE));
+    const before = fundingStateFromData(stateSnap.data(), day);
+    const entry = balanceAdjustment(before, targetPence, requestRef.id);
+    await applyFunding(tx, db, day, before, entry ? [entry] : [], null, []);
+    tx.update(requestRef, {
+      status: "done",
+      previousBalancePence: before.balancePence,
+      changePence: targetPence - before.balancePence,
+      completedAt: FieldValue.serverTimestamp(),
+    });
+    return true;
   });
 }

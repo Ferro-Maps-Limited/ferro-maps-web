@@ -3,6 +3,7 @@ import {describe, it} from "node:test";
 import {
   applyLedger,
   availablePence,
+  balanceAdjustment,
   fundingAlerts,
   initialFundingState,
   withLowWater,
@@ -10,6 +11,7 @@ import {
   type FundingState,
   type LedgerEntry,
 } from "../src/parking/fundingMath";
+import {stripeBalanceSummary} from "../src/parking/stripeBalance";
 import {mergeJobStatus, refundAfterMillis, QUEUE_LIMIT_MS, DEADLINE_LEAD_MS} from "../src/parking/jobPlan";
 import {
   ParkingPaymentError,
@@ -37,6 +39,32 @@ function entry(over: Partial<LedgerEntry> & Pick<LedgerEntry, "kind" | "amountPe
 }
 
 describe("funding ledger math", () => {
+  it("moves the balance to a typed bank figure, up or down, and never below zero", () => {
+    const now = state({balancePence: 10_000, reservedPence: 3_000});
+    const up = balanceAdjustment(now, 12_500, "req1");
+    assert.deepEqual(up, {id: "adjust:req1", kind: "adjust_up", amountPence: 2_500, requestId: "req1"});
+    assert.equal(applyLedger(now, up!, DAY).balancePence, 12_500);
+    const down = balanceAdjustment(now, 1_000, "req2");
+    assert.deepEqual(down, {id: "adjust:req2", kind: "adjust_down", amountPence: 9_000, requestId: "req2"});
+    const lowered = applyLedger(now, down!, DAY);
+    assert.equal(lowered.balancePence, 1_000);
+    assert.equal(lowered.reservedPence, 3_000);
+    assert.equal(availablePence(lowered, DAY), 0);
+    assert.equal(balanceAdjustment(now, 10_000, "req3"), null);
+    assert.throws(() => balanceAdjustment(now, -1, "req4"));
+    assert.throws(() => balanceAdjustment(now, 10_000_001, "req5"));
+    assert.throws(() => applyLedger(now, {id: "adjust:x", kind: "adjust_down", amountPence: 10_001}, DAY));
+  });
+
+  it("sums Stripe's pound balance and ignores other currencies", () => {
+    assert.deepEqual(stripeBalanceSummary({
+      livemode: false,
+      available: [{amount: 500, currency: "gbp"}, {amount: 300, currency: "usd"}],
+      pending: [{amount: 120, currency: "gbp"}, {amount: 1.5, currency: "gbp"}],
+    }), {availablePence: 500, pendingPence: 120, livemode: false});
+    assert.deepEqual(stripeBalanceSummary({}), {availablePence: 0, pendingPence: 0, livemode: false});
+  });
+
   it("available is the lesser of cash after reservations and today's cap", () => {
     const funded = state({balancePence: 500_000, spentTodayPence: 190_000});
     assert.equal(availablePence(funded, DAY), 10_000);

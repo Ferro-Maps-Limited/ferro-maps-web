@@ -1,8 +1,11 @@
 export const DAILY_CAP_PENCE = 200_000;
 export const LOW_WATER_PENCE = 10_000;
 export const TOPUP_MAX_PENCE = 2_000_000;
+// The highest bank balance staff can type in: £100,000.
+export const BALANCE_MAX_PENCE = 10_000_000;
 
-export const LEDGER_KINDS = ["topup", "reserve", "commit", "release"] as const;
+// adjust_up and adjust_down move the balance to the figure staff read off the bank.
+export const LEDGER_KINDS = ["topup", "reserve", "commit", "release", "adjust_up", "adjust_down"] as const;
 export type LedgerKind = typeof LEDGER_KINDS[number];
 
 export interface FundingState {
@@ -101,10 +104,32 @@ export function applyLedger(state: FundingState, entry: LedgerEntry, day: string
   } else if (entry.kind === "release") {
     if (amount > next.reservedPence) throw new Error("release exceeds reserve");
     next.reservedPence -= amount;
+  } else if (entry.kind === "adjust_up") {
+    next.balancePence = add(next.balancePence, amount);
+  } else if (entry.kind === "adjust_down") {
+    next.balancePence = nonNegative(next.balancePence - amount);
   } else {
     throw new Error("bad ledger kind");
   }
   return next;
+}
+
+/*
+ * The ledger entry that moves the balance to the bank figure staff typed in,
+ * or null when it already matches. The id makes a retried request a no-op.
+ */
+export function balanceAdjustment(state: FundingState, targetPence: number, requestId: string): LedgerEntry | null {
+  if (!Number.isSafeInteger(targetPence) || targetPence < 0 || targetPence > BALANCE_MAX_PENCE) {
+    throw new Error("bad balance");
+  }
+  const diff = targetPence - state.balancePence;
+  if (diff === 0) return null;
+  return {
+    id: `adjust:${requestId}`,
+    kind: diff > 0 ? "adjust_up" : "adjust_down",
+    amountPence: Math.abs(diff),
+    requestId,
+  };
 }
 
 // Alert once each time available falls below the low-water mark, and clear

@@ -1561,7 +1561,7 @@ service cloud.firestore {
     match /fundingTopUpRequests/{requestId} {
       allow create: if isAdmin()
                     && request.resource.data.keys().hasOnly([
-                         'requestedBy', 'amountPence', 'note', 'status', 'createdAt'
+                         'requestedBy', 'requestedByEmail', 'amountPence', 'note', 'status', 'createdAt'
                        ])
                     && request.resource.data.keys().hasAll([
                          'requestedBy', 'amountPence', 'status', 'createdAt'
@@ -1574,9 +1574,103 @@ service cloud.firestore {
                     && request.resource.data.createdAt == request.time
                     && (!('note' in request.resource.data)
                         || (request.resource.data.note is string
-                            && request.resource.data.note.size() <= 200));
+                            && request.resource.data.note.size() <= 200))
+                    && deskEmailIsOwn();
       allow read: if isAdmin();
       allow update, delete: if false;
+    }
+
+    // The desk's record of who asked: the signed-in admin's own email, or none.
+    function deskEmailIsOwn() {
+      return !('requestedByEmail' in request.resource.data)
+             || request.resource.data.requestedByEmail == request.auth.token.email;
+    }
+
+    // Staff type in the bank balance. onFundingBalanceRequest moves the ledger
+    // to it and writes previousBalancePence and changePence back.
+    match /fundingBalanceRequests/{requestId} {
+      allow create: if isAdmin()
+                    && request.resource.data.keys().hasOnly([
+                         'requestedBy', 'requestedByEmail', 'balancePence', 'note', 'status', 'createdAt'
+                       ])
+                    && request.resource.data.keys().hasAll([
+                         'requestedBy', 'balancePence', 'status', 'createdAt'
+                       ])
+                    && request.resource.data.requestedBy == request.auth.uid
+                    && request.resource.data.balancePence is int
+                    && request.resource.data.balancePence >= 0
+                    && request.resource.data.balancePence <= 10000000
+                    && request.resource.data.status == 'pending'
+                    && request.resource.data.createdAt == request.time
+                    && (!('note' in request.resource.data)
+                        || (request.resource.data.note is string
+                            && request.resource.data.note.size() <= 200))
+                    && deskEmailIsOwn();
+      allow read: if isAdmin();
+      allow update, delete: if false;
+    }
+
+    // Refresh Ferro's Stripe balance. onStripeBalanceRequest reads it with the
+    // server key and writes funding/stripe.
+    match /stripeBalanceRequests/{requestId} {
+      allow create: if isAdmin()
+                    && request.resource.data.keys().hasOnly(['requestedBy', 'status', 'createdAt'])
+                    && request.resource.data.keys().hasAll(['requestedBy', 'status', 'createdAt'])
+                    && request.resource.data.requestedBy == request.auth.uid
+                    && request.resource.data.status == 'pending'
+                    && request.resource.data.createdAt == request.time;
+      allow read: if isAdmin();
+      allow update, delete: if false;
+    }
+
+    // The desk's Email driver button. onDriverEmailRequest queues the email
+    // for the order's current state; the driver address is looked up there.
+    match /driverEmailRequests/{requestId} {
+      allow create: if isAdmin()
+                    && request.resource.data.keys().hasOnly([
+                         'requestedBy', 'paymentIntentId', 'status', 'createdAt'
+                       ])
+                    && request.resource.data.keys().hasAll([
+                         'requestedBy', 'paymentIntentId', 'status', 'createdAt'
+                       ])
+                    && request.resource.data.requestedBy == request.auth.uid
+                    && request.resource.data.paymentIntentId is string
+                    && request.resource.data.paymentIntentId.matches('^pi_[A-Za-z0-9]+$')
+                    && request.resource.data.status == 'pending'
+                    && request.resource.data.createdAt == request.time;
+      allow read: if isAdmin();
+      allow update, delete: if false;
+    }
+
+    // Who on the desk is paying an order. No money moves, so admins write it
+    // directly. assignee is a name from paymentDesk/assignees, or null.
+    match /paymentDeskAssignments/{paymentId} {
+      allow read: if isAdmin();
+      allow create, update: if isAdmin()
+                    && paymentId.matches('^pi_[A-Za-z0-9]+$')
+                    && request.resource.data.keys().hasOnly(['assignee', 'assignedBy', 'assignedAt'])
+                    && request.resource.data.keys().hasAll(['assignee', 'assignedBy', 'assignedAt'])
+                    && (request.resource.data.assignee == null
+                        || (request.resource.data.assignee is string
+                            && request.resource.data.assignee.size() >= 1
+                            && request.resource.data.assignee.size() <= 40))
+                    && request.resource.data.assignedBy == request.auth.uid
+                    && request.resource.data.assignedAt == request.time;
+      allow delete: if false;
+    }
+
+    // The names the Assigned list offers.
+    match /paymentDesk/{docId} {
+      allow read: if isAdmin();
+      allow create, update: if isAdmin()
+                    && docId == 'assignees'
+                    && request.resource.data.keys().hasOnly(['names', 'updatedBy', 'updatedAt'])
+                    && request.resource.data.keys().hasAll(['names', 'updatedBy', 'updatedAt'])
+                    && request.resource.data.names is list
+                    && request.resource.data.names.size() <= 20
+                    && request.resource.data.updatedBy == request.auth.uid
+                    && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
     }
 
     // DVLA vehicle lookup. The phone creates vehicleLookupRequests/{id} and
