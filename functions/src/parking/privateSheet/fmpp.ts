@@ -114,12 +114,26 @@ function headerName(value: unknown): string {
   return "";
 }
 
-/* Trailing empty cells from the API are ignored. A named extra column is not. */
+/*
+ * The airports workbook's own checking columns, after the FM-PP ones on both tabs. Only these two,
+ * in this order and at the very end, are allowed: they can't move a column the import reads.
+ */
+export const FMPP_TRAILING_AUDIT_HEADERS = ["Status", "Source tier"] as const;
+
+/*
+ * Trailing empty cells from the API are ignored, and so are the audit columns above.
+ * Any other named extra column is not.
+ */
 export function fmppHeaderProblem(kind: FmppHeaderKind, header: unknown[] | undefined): string | null {
   const expected = kind === "locations" ? FMPP_LOCATION_HEADERS : FMPP_TARIFF_HEADERS;
   if (!header || header.length === 0) return "header-missing";
   const names = header.map(headerName);
   while (names.length > expected.length && names[names.length - 1] === "") names.pop();
+  const extra = names.slice(expected.length);
+  if (extra.length > 0 && extra.length <= FMPP_TRAILING_AUDIT_HEADERS.length &&
+    extra.every((name, index) => name === FMPP_TRAILING_AUDIT_HEADERS[index])) {
+    names.length = expected.length;
+  }
   if (names.length !== expected.length) return "header-unexpected";
   for (let index = 0; index < expected.length; index += 1) {
     if (names[index] !== expected[index]) return "header-unexpected";

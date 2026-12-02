@@ -132,9 +132,11 @@ describe("Town workbooks in the folder", () => {
       {"Location ID": "FERRO-AIR-0002", "Location Name": "Express Drop Off"},
       {"Location ID": "FERRO-BHM-AIR-0001", "Location Name": "Drop Off car park"},
     ]);
+    // As the airports workbook has it: a title line, then the FM-PP columns and its two checking columns.
+    const audit = (rows: unknown[][]) => rows.map((cells, index) => index === 0 ? [...cells, "Status", "Source tier"] : [...cells, "published", 1]);
     const titled = {
-      locations: [["FM-PP", "UK Airports"], ...book.locations],
-      tariffs: [["FM-PP", "Tariffs"], ...book.tariffs],
+      locations: [["FM-PP", "UK Airports"], ...audit(book.locations)],
+      tariffs: [["FM-PP", "Tariffs"], ...audit(book.tariffs)],
     };
     const built = buildTownPlaces(source("UK Airports"), titled);
     assert.ok(built.ok);
