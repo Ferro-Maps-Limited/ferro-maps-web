@@ -150,6 +150,12 @@ describe("FM-PP headers and source list", () => {
     spacer[31] = "Spacer";
     assert.equal(fmppHeaderProblem("locations", spacer), "header-unexpected");
     assert.equal(fmppHeaderProblem("locations", [...FMPP_LOCATION_HEADERS, "Extra"]), "header-unexpected");
+    // The airports workbook's checking columns, at the end only (2 Dec 2026).
+    assert.equal(fmppHeaderProblem("locations", [...FMPP_LOCATION_HEADERS, "Status", "Source tier"]), null);
+    assert.equal(fmppHeaderProblem("tariffs", [...FMPP_TARIFF_HEADERS, "Status", "Source tier", ""]), null);
+    assert.equal(fmppHeaderProblem("locations", [...FMPP_LOCATION_HEADERS, "Status"]), null);
+    assert.equal(fmppHeaderProblem("locations", [...FMPP_LOCATION_HEADERS, "Source tier", "Status"]), "header-unexpected");
+    assert.equal(fmppHeaderProblem("locations", [...FMPP_LOCATION_HEADERS, "Status", "Source tier", "Extra"]), "header-unexpected");
     assert.equal(fmppHeaderProblem("tariffs", []), "header-missing");
     const tariff: string[] = [...FMPP_TARIFF_HEADERS];
     tariff[4] = "Price";
