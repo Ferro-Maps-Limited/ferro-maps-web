@@ -204,6 +204,16 @@ export function cityLocationId(code: string, value: unknown): string | null {
   return id;
 }
 
+/*
+ * An airport row in a town's own workbook (FERRO-BHM-AIR-0002 and so on): an airport drop-off
+ * zone or car park, often pre-book only. It keeps its prices, but it is never paid as a stay in
+ * the app, so it is published without Ferro Auto Pay (2 Dec 2026). The UK Airports workbook's
+ * own zones are paid per visit instead (visitTariff.ts).
+ */
+export function isTownAirportRow(code: string, id: string): boolean {
+  return code !== AIRPORT_CODE && id.split("-").slice(2).includes(AIRPORT_CODE);
+}
+
 export function fmppProviderSlug(provider: string): string | undefined {
   const compact = provider.toLowerCase().replace(/[^a-z0-9]/g, "");
   if (!compact || compact === "notpublished") return undefined;
@@ -353,7 +363,7 @@ export function mapFmppPlace(
     s: 1,
     q: "known",
     aud: "a",
-    auto: true,
+    ...(isTownAirportRow(code, id) ? {} : {auto: true as const}),
     payMode: "inapp",
     operator: provider,
     locationCode,

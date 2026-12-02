@@ -9,6 +9,7 @@ import {
   buildFmppPlaces,
   cityLocationId,
   fmppHeaderProblem,
+  isTownAirportRow,
   parseFmppSources,
   type FmppSource,
 } from "../src/parking/privateSheet/fmpp.js";
@@ -289,6 +290,33 @@ describe("FM Ready rows and tariffs", () => {
     assert.equal(hourly.verifiedAt, "2026-11-25T00:00:00.000Z");
     assert.equal(payable(hourly), true);
     assert.equal(places[1]?.fee, 200);
+  });
+
+  it("keeps a town's airport rows priced but never payable as a stay", () => {
+    const places = placesOf(
+      locationMatrix([
+        ready(),
+        ready({
+          "Location ID": "FERRO-BHM-AIR-0002",
+          "Location Name": "Airport Drop Off car park",
+          "Provider Location Code": "555555",
+        }),
+      ]),
+      tariffMatrix([hourlyBand(), hourlyBand({"Location ID": "FERRO-BHM-AIR-0002", "Provider Location Code": "555555"})]),
+    );
+    const carPark = places.find((place) => place.id === "FERRO-BHM-TST-0001");
+    const airport = places.find((place) => place.id === "FERRO-BHM-AIR-0002");
+    assert.ok(carPark && airport);
+    assert.equal(carPark.auto, true);
+    assert.equal(payable(carPark), true);
+    assert.equal(airport.id, "FERRO-BHM-AIR-0002");
+    assert.equal(airport.fee, 100, "the price still shows");
+    assert.equal(airport.auto, undefined, "no Ferro Auto Pay");
+    assert.equal(payable(airport), false);
+    assert.equal(isTownAirportRow("BHM", "FERRO-BHM-AIR-0002"), true);
+    assert.equal(isTownAirportRow("AIR", "FERRO-AIR-0400"), false, "the UK Airports zones are paid per visit");
+    assert.equal(isTownAirportRow("BHM", "FERRO-BHM-TST-0001"), false);
+    assert.equal(isTownAirportRow("AIRD", "FERRO-AIRD-0001"), false);
   });
 
   it("does not invent an hourly fee from stepped bands or from another location", () => {
