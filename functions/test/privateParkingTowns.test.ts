@@ -125,6 +125,27 @@ describe("Town workbooks in the folder", () => {
     const wrong = buildTownPlaces(source("Yate"), {locations: [["Location ID"]], tariffs: [[...FMPP_TARIFF_HEADERS]]});
     assert.deepEqual(wrong, {ok: false, reason: "header-unexpected:locations"});
   });
+
+  it("reads a workbook with one title line above the column names on each tab", () => {
+    const book = workbook([
+      {"Location ID": "FERRO-AIR-0001", "Location Name": "Terminal Drop-Off Zone"},
+      {"Location ID": "FERRO-AIR-0002", "Location Name": "Express Drop Off"},
+      {"Location ID": "FERRO-BHM-AIR-0001", "Location Name": "Drop Off car park"},
+    ]);
+    const titled = {
+      locations: [["FM-PP", "UK Airports"], ...book.locations],
+      tariffs: [["FM-PP", "Tariffs"], ...book.tariffs],
+    };
+    const built = buildTownPlaces(source("UK Airports"), titled);
+    assert.ok(built.ok);
+    assert.equal(built.code, "AIR");
+    assert.deepEqual(built.places.map((item) => item.id), ["FERRO-AIR-0001", "FERRO-AIR-0002"]);
+    // Two title lines, or a title with the wrong columns under it, is still refused.
+    const twoTitles = buildTownPlaces(source("UK Airports"), {...titled, locations: [["Title"], ...titled.locations]});
+    assert.deepEqual(twoTitles, {ok: false, reason: "header-unexpected:locations"});
+    const wrongUnder = buildTownPlaces(source("UK Airports"), {...titled, locations: [["Title"], ["Location ID"]]});
+    assert.deepEqual(wrongUnder, {ok: false, reason: "header-unexpected:locations"});
+  });
 });
 
 describe("Town runs", () => {
