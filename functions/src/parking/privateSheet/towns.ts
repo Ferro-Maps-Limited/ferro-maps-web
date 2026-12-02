@@ -171,14 +171,27 @@ export function townReadOrder(sources: TownSource[], snapshots: TownSnapshot[], 
     .slice(0, Math.max(0, limit));
 }
 
+/*
+ * Some workbooks put one title line above the column names (the airports
+ * workbook does). When the first row isn't the FM-PP header but the second
+ * is, the title line is dropped. Each tab is checked on its own.
+ */
+export function withoutTitleRow(kind: "locations" | "tariffs", rows: unknown[][]): unknown[][] {
+  if (!fmppHeaderProblem(kind, rows[0])) return rows;
+  if (rows.length > 1 && !fmppHeaderProblem(kind, rows[1])) return rows.slice(1);
+  return rows;
+}
+
 export function buildTownPlaces(
   source: TownSource,
   read: {locations: unknown[][]; tariffs: unknown[][]},
   nowMs: number = Date.now(),
 ): {ok: true; code?: string; places: PrivatePlace[]} | {ok: false; reason: string} {
-  if (fmppHeaderProblem("locations", read.locations[0])) return {ok: false, reason: "header-unexpected:locations"};
-  if (fmppHeaderProblem("tariffs", read.tariffs[0])) return {ok: false, reason: "header-unexpected:tariffs"};
-  const code = dominantCode(read.locations);
+  const locations = withoutTitleRow("locations", read.locations);
+  const tariffs = withoutTitleRow("tariffs", read.tariffs);
+  if (fmppHeaderProblem("locations", locations[0])) return {ok: false, reason: "header-unexpected:locations"};
+  if (fmppHeaderProblem("tariffs", tariffs[0])) return {ok: false, reason: "header-unexpected:tariffs"};
+  const code = dominantCode(locations);
   if (!code) return {ok: true, places: []};
   const fmpp: FmppSource = {
     code,
@@ -187,7 +200,7 @@ export function buildTownPlaces(
     locationsTab: source.locationsTab,
     tariffsTab: source.tariffsTab,
   };
-  const built = buildFmppPlaces(fmpp, read.locations, read.tariffs, new Date(nowMs));
+  const built = buildFmppPlaces(fmpp, locations, tariffs, new Date(nowMs));
   if (!built.ok) return {ok: false, reason: built.reason.replace(/^fmpp-/, "")};
   return {ok: true, code, places: built.places};
 }
