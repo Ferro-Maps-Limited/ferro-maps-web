@@ -1180,6 +1180,11 @@ service cloud.firestore {
                     && !request.resource.data.keys().hasAny(['paymentIntentId'])
                     && congestionChargeRequest();
 
+      allow create: if payRequestPending()
+                    && !requestId.matches('.*_confirm')
+                    && !request.resource.data.keys().hasAny(['paymentIntentId'])
+                    && airportVisitRequest();
+
       allow update, delete: if false;
     }
 
@@ -1199,6 +1204,46 @@ service cloud.firestore {
           && request.resource.data.zone == 'uk-lon-congestion-charge'
           && request.resource.data.occurredOn is string
           && request.resource.data.occurredOn.matches('^\\d{4}-\\d{2}-\\d{2}$')
+          && request.resource.data.plate is string
+          && request.resource.data.plate.size() > 0
+          && request.resource.data.plate.size() <= 12
+          && request.resource.data.plate.matches('^[A-Za-z0-9 ]+$')
+          && request.resource.data.platform is string
+          && request.resource.data.platform.size() > 0
+          && request.resource.data.platform.size() <= 32
+          && request.resource.data.appVersion is string
+          && request.resource.data.appVersion.size() > 0
+          && request.resource.data.appVersion.size() <= 32;
+    }
+
+    // An airport drop-off visit: the zone, the day, the car and, when the
+    // charge depends on it, the minutes in the zone. No price: the server
+    // prices it from the zone's published visit tariff.
+    function airportVisitRequest() {
+      return request.resource.data.keys().hasOnly([
+               'uid', 'v', 'action', 'chargeType', 'plate', 'platform',
+               'appVersion', 'status', 'createdAt', 'cellId', 'placeId',
+               'occurredOn', 'visitRef', 'minutes'
+             ])
+          && request.resource.data.keys().hasAll([
+               'uid', 'v', 'action', 'chargeType', 'plate', 'platform',
+               'appVersion', 'status', 'createdAt', 'cellId', 'placeId',
+               'occurredOn', 'visitRef'
+             ])
+          && payActionIs('create')
+          && request.resource.data.chargeType == 'airport'
+          && request.resource.data.cellId is string
+          && request.resource.data.cellId.matches('^[0-9b-hjkmnp-z]{6}(_[1-8])?$')
+          && request.resource.data.placeId is string
+          && request.resource.data.placeId.matches('^[A-Za-z0-9_.:-]{1,80}$')
+          && request.resource.data.occurredOn is string
+          && request.resource.data.occurredOn.matches('^\\d{4}-\\d{2}-\\d{2}$')
+          && request.resource.data.visitRef is string
+          && request.resource.data.visitRef.matches('^[A-Za-z0-9-]{8,64}$')
+          && (!request.resource.data.keys().hasAny(['minutes'])
+              || (request.resource.data.minutes is int
+                  && request.resource.data.minutes >= 1
+                  && request.resource.data.minutes <= 1440))
           && request.resource.data.plate is string
           && request.resource.data.plate.size() > 0
           && request.resource.data.plate.size() <= 12

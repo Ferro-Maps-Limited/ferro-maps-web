@@ -15,6 +15,8 @@ import {
   congestionVisitId,
   type CongestionBand,
 } from "./congestionCharge";
+import {AIRPORT_VISIT_REF, airportVisitDay, airportVisitId, airportVisitsOn} from "./airportVisit";
+import {visitPrice, visitTariffFrom} from "./privateSheet/visitTariff.js";
 import {
   baseCell,
   ferroCollectsAll,
@@ -1080,8 +1082,11 @@ interface ServerPricedCharge {
   deadlineAt: Timestamp;
   placeId: string;
   visitId: string;
-  roadChargeId: string;
-  chargeBand: CongestionBand;
+  roadChargeId?: string;
+  chargeBand?: CongestionBand;
+  /* An airport visit's minutes in the zone, when the price depended on them. */
+  durationMinutes?: number;
+  locationCode?: string;
 }
 
 /*
@@ -1127,6 +1132,66 @@ async function createCongestionCharge(
     visitId,
     roadChargeId: CONGESTION_ROAD_CHARGE_ID,
     chargeBand: day.band,
+  });
+}
+
+/*
+ * An airport drop-off visit (airportVisit.ts): the zone's published visit
+ * tariff prices it here, never the phone. Paid by midnight the day after.
+ */
+async function createAirportCharge(
+  db: Firestore,
+  stripe: ParkingStripe,
+  requestRef: DocumentReference,
+  uid: string,
+  data: Record<string, unknown>,
+  publishableKey: string,
+  nowMs = pricingClock.nowMs(),
+): Promise<void> {
+  if (!await airportVisitsOn(db)) {
+    throw new ParkingPaymentError("failed-precondition", "Airport drop-off payments aren't available yet.");
+  }
+  const plate = normalizePlate(data.plate);
+  const cell = baseCell(data.cellId);
+  const placeId = data.placeId;
+  const visitRef = data.visitRef;
+  if (!plate || !cell || !isSafeId(placeId) || typeof data.occurredOn !== "string" ||
+      typeof visitRef !== "string" || !AIRPORT_VISIT_REF.test(visitRef) ||
+      (data.minutes !== undefined && typeof data.minutes !== "number")) {
+    throw new ParkingPaymentError("invalid-argument", "This payment request isn't valid.");
+  }
+  const day = airportVisitDay(nowMs, data.occurredOn);
+  const place = await findSheetPlace(db, cell, placeId);
+  if (!place) {
+    throw new ParkingPaymentError("not-found", "We couldn't find this drop-off zone.");
+  }
+  const tariff = visitTariffFrom(place.vt);
+  if (!tariff) {
+    throw new ParkingPaymentError("failed-precondition", "This drop-off zone can't be paid in FerroMaps.");
+  }
+  const minutes = typeof data.minutes === "number" ? data.minutes : undefined;
+  const authorityPence = visitPrice(tariff, minutes);
+  if (authorityPence === null) {
+    throw new ParkingPaymentError("duration-invalid", tariff.m ?
+      `Choose how long you were in the zone, up to ${tariff.m} minutes.` :
+      "Choose how long you were in the zone.");
+  }
+  if (authorityPence < 1) {
+    throw new ParkingPaymentError("duration-invalid", "There's nothing to pay for that visit.");
+  }
+  const name = shortText(place.n, 80) ?? "Airport drop-off";
+  const locationCode = shortText(place.locationCode, 40);
+  await createCharge(db, stripe, requestRef, uid, data, "airport", publishableKey, {
+    zone: name,
+    occurredOn: data.occurredOn,
+    paymentUrl: httpsUrl(place.src) ??
+      `https://www.google.com/search?q=${encodeURIComponent(`${name} pay drop-off charge`)}`,
+    authorityPence,
+    deadlineAt: Timestamp.fromMillis(day.deadlineAtMs),
+    placeId,
+    visitId: airportVisitId(placeId, data.occurredOn, plate, visitRef),
+    ...(tariff.e === undefined && minutes !== undefined ? {durationMinutes: minutes} : {}),
+    ...(locationCode ? {locationCode} : {}),
   });
 }
 
@@ -1239,7 +1304,9 @@ async function createCharge(
         paymentUrl,
         occurredOn,
         ...(deadlineAt ? {deadlineAt} : {}),
-        ...(priced ? {roadChargeId: priced.roadChargeId, chargeBand: priced.chargeBand} : {}),
+        ...(priced?.roadChargeId ? {roadChargeId: priced.roadChargeId, chargeBand: priced.chargeBand} : {}),
+        ...(priced?.durationMinutes !== undefined ? {durationMinutes: priced.durationMinutes} : {}),
+        ...(priced?.locationCode ? {locationCode: priced.locationCode} : {}),
         failureReason: null,
         createdAt: FieldValue.serverTimestamp(),
         updatedAt: FieldValue.serverTimestamp(),
@@ -1375,6 +1442,8 @@ export async function runParkingPaymentRequest(
         await createPayment(db, stripe, requestRef, uid, data, publishableKey);
       } else if (chargeType === "congestion") {
         await createCongestionCharge(db, stripe, requestRef, uid, data, publishableKey);
+      } else if (chargeType === "airport") {
+        await createAirportCharge(db, stripe, requestRef, uid, data, publishableKey);
       } else {
         await createCharge(db, stripe, requestRef, uid, data, chargeType, publishableKey);
       }

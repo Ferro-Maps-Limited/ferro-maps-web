@@ -269,6 +269,35 @@ describe("in-app pay rules", () => {
     }));
   });
 
+  it("allows an airport visit with no price, and only well-formed ones", async () => {
+    const alice = env.authenticatedContext("alice").firestore();
+    const visit = () => ({
+      uid: "alice",
+      v: 1,
+      action: "create",
+      chargeType: "airport",
+      plate: "AB12 CDE",
+      platform: "ios",
+      appVersion: "1.3.1",
+      status: "pending",
+      createdAt: serverTimestamp(),
+      cellId: "gcpsvd",
+      placeId: "FERRO-AIR-0400",
+      occurredOn: "2026-12-02",
+      visitRef: "3f2c9a1e-5b7d-4c11-9e2a-0d6f4b8c1a77",
+    });
+    await assertSucceeds(setDoc(doc(alice, "parkingPaymentRequests", "air-entry"), visit()));
+    await assertSucceeds(setDoc(doc(alice, "parkingPaymentRequests", "air-12"), {...visit(), minutes: 12}));
+    await assertFails(setDoc(doc(alice, "parkingPaymentRequests", "air-0"), {...visit(), minutes: 0}));
+    await assertFails(setDoc(doc(alice, "parkingPaymentRequests", "air-half"), {...visit(), minutes: 12.5}));
+    await assertFails(setDoc(doc(alice, "parkingPaymentRequests", "air-price"), {...visit(), authorityPence: 1000}));
+    await assertFails(setDoc(doc(alice, "parkingPaymentRequests", "air-ref"), {...visit(), visitRef: "short"}));
+    await assertFails(setDoc(doc(alice, "parkingPaymentRequests", "air-cell"), {...visit(), cellId: "London"}));
+    await assertFails(setDoc(doc(alice, "parkingPaymentRequests", "air-bob"), {...visit(), uid: "bob"}));
+    const {cellId: _cell, ...noCell} = visit();
+    await assertFails(setDoc(doc(alice, "parkingPaymentRequests", "air-nocell"), noCell));
+  });
+
   it("allows an optional whole-minute duration from 15 to 1440 and nothing else", async () => {
     const alice = env.authenticatedContext("alice").firestore();
     await assertSucceeds(setDoc(doc(alice, "parkingPaymentRequests", "req-missing"), createBody()));

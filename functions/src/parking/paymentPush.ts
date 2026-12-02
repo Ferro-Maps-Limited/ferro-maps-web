@@ -41,6 +41,7 @@ const CHARGE_PHRASE: Record<string, string> = {
   tunnel: "tunnel charge",
   heathrow_dropoff: "Heathrow drop-off charge",
   pcn: "penalty charge",
+  airport: "airport drop-off charge",
 };
 
 export function chargePhrase(chargeType: unknown): string | null {
