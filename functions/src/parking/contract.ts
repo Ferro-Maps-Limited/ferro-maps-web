@@ -186,6 +186,7 @@ export const CHARGE_TYPES = [
   "tunnel",
   "heathrow_dropoff",
   "pcn",
+  "airport",
 ] as const;
 
 export type ChargeType = typeof CHARGE_TYPES[number];

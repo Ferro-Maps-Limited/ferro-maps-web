@@ -1,3 +1,5 @@
+import type {VisitTariff} from "./visitTariff.js";
+
 /* Stored evidence class. Exactly these four. There is no `official_partial`. */
 export const SRC_TYPES = ["official", "gmaps", "onsite", "none"] as const;
 
@@ -77,6 +79,8 @@ export interface PrivatePlace {
   locationCode?: string;
   locationProvider?: string;
   rates?: PlaceRates;
+  /* An airport drop-off zone's charge per visit, paid after it (visitTariff.ts). Never with fee or rates. */
+  vt?: VisitTariff;
 }
 
 export interface PrivateCell {

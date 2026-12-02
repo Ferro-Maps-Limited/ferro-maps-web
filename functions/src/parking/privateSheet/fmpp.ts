@@ -9,6 +9,7 @@ import {
   poundsToPence,
   text,
 } from "./mapping.js";
+import {AIRPORT_CODE, parseVisitTariff} from "./visitTariff.js";
 import {rowsFromMatrix} from "./rows.js";
 import {confidenceOk, isConcession, parseFmppRates, type RatesOutcome} from "./tariffRates.js";
 import {type FeeUnit, type PlaceRates, type PrivatePlace, type SrcType} from "./types.js";
@@ -342,7 +343,7 @@ export function mapFmppPlace(
   const lat = parseCoord(values.Latitude);
   const lng = parseCoord(values.Longitude);
   if (lat == null || lng == null) return null;
-  const priced = simpleFee(bands, poundsToPence(values["Parking Charge (£)"]));
+  const priced = code === AIRPORT_CODE ? undefined : simpleFee(bands, poundsToPence(values["Parking Charge (£)"]));
   const checkedAt = parseDate(values["Last Checked"]);
   const src = firstUrl(values["Source URL"]);
   const place: PrivatePlace = {
@@ -362,11 +363,16 @@ export function mapFmppPlace(
     assign(place, "free", parseMinutes(values["Free Minutes"]));
   }
   assign(place, "max", parseMaxStayMinutes(values["Max Stay"]));
-  assign(place, "fee", priced?.fee);
-  assign(place, "feeUnit", priced?.feeUnit);
-  if (!priced) {
-    const todayKey = opts.todayKey ?? londonMoment(Date.now()).day;
-    assign(place, "rates", fmppRates(values, bands, opts.town ?? "", todayKey).rates);
+  if (code === AIRPORT_CODE) {
+    // Airport drop-off zones are paid per visit after it, never as a stay (visitTariff.ts).
+    assign(place, "vt", parseVisitTariff(bands, parseMaxStayMinutes(values["Max Stay"])) ?? undefined);
+  } else {
+    assign(place, "fee", priced?.fee);
+    assign(place, "feeUnit", priced?.feeUnit);
+    if (!priced) {
+      const todayKey = opts.todayKey ?? londonMoment(Date.now()).day;
+      assign(place, "rates", fmppRates(values, bands, opts.town ?? "", todayKey).rates);
+    }
   }
   assign(place, "hours", publishedText(values["Hours of Operation"]));
   assign(place, "addr", formatAddr(publishedText(values["Street/Address"]), publishedText(values.Postcode)));
