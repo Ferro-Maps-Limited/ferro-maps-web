@@ -15,6 +15,7 @@ import {
 } from "../src/parking/receiptEmail";
 import {receiptFromDoc, receiptFromJob, receiptMessage, PAYMENTS_EMAIL, type JobNoticeInput} from "../src/parking/notices";
 import {sendgridMessage} from "../src/parking/onPaymentNotificationCreated";
+import {Mail} from "@sendgrid/helpers/classes";
 
 const at = (s: string) => Date.parse(s);
 
@@ -212,6 +213,15 @@ describe("Ferro Autopay receipt", () => {
     assert.equal(sg.from.email, "admin@ferromaps.com");
     assert.deepEqual(sg.bcc, [PAYMENTS_EMAIL]);
     assert.equal(sg.attachments?.[0]?.disposition, "inline");
-    assert.equal(sg.attachments?.[0]?.contentId, RECEIPT_LOGO_CID);
+    assert.equal(sg.attachments?.[0]?.content_id, RECEIPT_LOGO_CID);
+  });
+
+  it("reaches SendGrid's API with the logo's content_id", () => {
+    // What sgMail.send puts on the wire: a camelCase key inside attachments is not renamed.
+    const message = receiptMessage(sample, "ada@example.com", visa);
+    type Wire = {attachments: Record<string, unknown>[]};
+    const body = Mail.create(sendgridMessage(message) as never).toJSON() as unknown as Wire;
+    assert.deepEqual(Object.keys(body.attachments[0] ?? {}).sort(), ["content", "content_id", "disposition", "filename", "type"]);
+    assert.equal(body.attachments[0]?.content_id, RECEIPT_LOGO_CID);
   });
 });

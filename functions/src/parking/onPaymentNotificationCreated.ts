@@ -35,7 +35,11 @@ async function cardForPayment(paymentIntentId: string): Promise<ReceiptCard | nu
   return card?.last4 ? {brand: card.brand ?? "", last4: card.last4} : null;
 }
 
-/* One email through SendGrid: inline images go as attachments with a content id. */
+/*
+ * One email through SendGrid: inline images go as attachments with a content id. The key must be
+ * `content_id`: the SendGrid library snake-cases the message but leaves array items alone, so a
+ * `contentId` reaches the API as is and SendGrid answers 400 Bad Request.
+ */
 export function sendgridMessage(input: EmailMessage) {
   return {
     from: {email: PAYMENTS_FROM, name: "Ferro Maps"},
@@ -50,7 +54,7 @@ export function sendgridMessage(input: EmailMessage) {
         filename: image.filename,
         type: image.type,
         disposition: "inline",
-        contentId: image.cid,
+        content_id: image.cid,
       })),
     } : {}),
   };
