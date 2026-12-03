@@ -5,8 +5,10 @@ import sgMail from "@sendgrid/mail";
 import {getAuth} from "firebase-admin/auth";
 import {getFirestore} from "firebase-admin/firestore";
 import {getMessaging} from "firebase-admin/messaging";
-import {PAYMENTS_FROM, deliverNotification} from "./notices";
+import {PAYMENTS_FROM, deliverNotification, type EmailMessage} from "./notices";
 import {clearFcmToken, readFcmToken} from "./paymentPush";
+import type {ReceiptCard} from "./receiptEmail";
+import {openStripeClient, stripeSecretKey} from "./stripeClient";
 
 const sendgridApiKey = defineSecret("SENDGRID_API_KEY");
 const slackPaymentsWebhook = defineSecret("SLACK_PAYMENTS_WEBHOOK_URL");
@@ -21,6 +23,37 @@ async function postSlack(url: string, text: string): Promise<void> {
     logger.error("slack payments webhook failed", {status: response.status});
     throw new Error("slack webhook failed");
   }
+}
+
+/* The card brand and last four of a payment, for the receipt's Paid with line. Nothing else is read. */
+async function cardForPayment(paymentIntentId: string): Promise<ReceiptCard | null> {
+  const stripe = await openStripeClient(getFirestore(), stripeSecretKey.value());
+  const pi = await stripe.paymentIntents.retrieve(paymentIntentId, {expand: ["latest_charge"]});
+  const charge = pi.latest_charge;
+  if (!charge || typeof charge === "string") return null;
+  const card = charge.payment_method_details?.card;
+  return card?.last4 ? {brand: card.brand ?? "", last4: card.last4} : null;
+}
+
+/* One email through SendGrid: inline images go as attachments with a content id. */
+export function sendgridMessage(input: EmailMessage) {
+  return {
+    from: {email: PAYMENTS_FROM, name: "Ferro Maps"},
+    to: input.to,
+    ...(input.bcc?.length ? {bcc: input.bcc} : {}),
+    subject: input.subject,
+    text: input.text,
+    html: input.html,
+    ...(input.inline?.length ? {
+      attachments: input.inline.map((image) => ({
+        content: image.contentBase64,
+        filename: image.filename,
+        type: image.type,
+        disposition: "inline",
+        contentId: image.cid,
+      })),
+    } : {}),
+  };
 }
 
 async function emailForUid(uid: string): Promise<string | null> {
@@ -42,7 +75,7 @@ export const onPaymentNotificationCreated = onDocumentCreated(
   {
     document: "paymentNotifications/{notificationId}",
     region: "europe-west2",
-    secrets: [sendgridApiKey, slackPaymentsWebhook],
+    secrets: [sendgridApiKey, slackPaymentsWebhook, stripeSecretKey],
     retry: true,
     timeoutSeconds: 60,
     memory: "256MiB",
@@ -57,14 +90,9 @@ export const onPaymentNotificationCreated = onDocumentCreated(
       emailForUid,
       postSlack: (text) => postSlack(webhook, text),
       sendEmail: async (input) => {
-        await sgMail.send({
-          from: {email: PAYMENTS_FROM, name: "Ferro Maps"},
-          to: input.to,
-          subject: input.subject,
-          text: input.text,
-          html: input.html,
-        });
+        await sgMail.send(sendgridMessage(input));
       },
+      cardForPayment,
       tokenForUid: (uid) => readFcmToken(db, uid),
       clearToken: (uid) => clearFcmToken(db, uid),
       sendPush: async (message) => {
