@@ -521,7 +521,9 @@ describe("authority payments", () => {
     assert.equal(mail?.channel, "email");
     assert.equal(mail?.event, "desk_paid");
     assert.equal(mail?.uid, "alice");
-    assert.equal(mail?.subject, "Your Ferro Maps payment");
+    assert.equal(mail?.subject, "Ferro Autopay – Parking payment received");
+    assert.equal(mail?.receipt?.stage, "received");
+    assert.doesNotMatch(JSON.stringify(mail), /We've taken|Pay: https|Payment: pi_/);
     assert.equal(mail?.status, "pending");
     let job = (await db.collection("authorityPayments").doc("pi_job1").get()).data();
     assert.equal(job?.driverEmailCount, 1);

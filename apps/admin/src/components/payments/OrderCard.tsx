@@ -294,7 +294,10 @@ export default function OrderCard(props: OrderCardProps) {
             type="button"
             disabled={emailing || !order.uid || order.status === 'unknown'}
             className={quietButton}
-            title={receipt ? 'Sends the driver the Ferro Autopay receipt again' : 'Emails the driver where this order is'}
+            title={receipt ?
+              (active ? 'Sends the driver the Ferro Autopay receipt, marked payment received' :
+                'Sends the driver the Ferro Autopay receipt again') :
+              'Emails the driver where this order is'}
             onClick={() => void props.run(`email:${order.id}`, props.onEmail,
               receipt ? 'Receipt sent to the driver.' : 'Email sent to the driver.')}
           >

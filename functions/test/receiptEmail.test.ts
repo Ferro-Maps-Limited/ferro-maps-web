@@ -13,7 +13,14 @@ import {
   RECEIPT_LOGO_CID,
   type ReceiptData,
 } from "../src/parking/receiptEmail";
-import {receiptFromDoc, receiptFromJob, receiptMessage, PAYMENTS_EMAIL, type JobNoticeInput} from "../src/parking/notices";
+import {
+  paidNotice,
+  receiptFromDoc,
+  receiptFromJob,
+  receiptMessage,
+  PAYMENTS_EMAIL,
+  type JobNoticeInput,
+} from "../src/parking/notices";
 import {sendgridMessage} from "../src/parking/onPaymentNotificationCreated";
 import {Mail} from "@sendgrid/helpers/classes";
 
@@ -22,6 +29,7 @@ const at = (s: string) => Date.parse(s);
 /* The sample in the design: a 2-hour stay in Westminster, paid at 13:31 on 1 Dec 2026. */
 const sample: ReceiptData = {
   kind: "parking",
+  stage: "confirmed",
   plate: "AB12CDE",
   location: "Bay 4412, Wardour St, Westminster W1",
   operator: "Westminster City Council",
@@ -190,8 +198,45 @@ describe("Ferro Autopay receipt", () => {
     assert.equal(cardLine(null), null);
   });
 
+  it("goes out marked PAYMENT RECEIVED when the driver pays, before the operator is paid", () => {
+    const notice = paidNotice(job({chargeType: "parking", operator: "ParkingEye", authorityReference: null}));
+    assert.equal(notice.id, "pi_3SecretStripeId:paid");
+    assert.equal(notice.subject, "Ferro Autopay – Parking payment received");
+    const r = notice.receipt as ReceiptData;
+    assert.equal(r.stage, "received");
+    assert.equal(r.operatorReference, null);
+    assert.equal(r.totalPence, 1175);
+    assert.equal(r.orderRef, receiptFromJob(job(), "parking").orderRef, "the same Ferro order number as the receipt");
+    const text = receiptText(r, visa);
+    assert.equal(text.split("\n")[1], "PAYMENT RECEIVED");
+    assert.ok(text.includes("We've got your payment and we're paying ParkingEye now. " +
+      "We'll email you again once it's confirmed."));
+    assert.ok(!text.includes("covered until"), "not covered until the operator is paid");
+    const html = receiptHtml(r, visa);
+    assert.ok(html.includes("PAYMENT RECEIVED") && !html.includes("PAID &amp; CONFIRMED"));
+    assert.ok(html.includes(RECEIPT_COLORS.receivedBadge));
+    // What the driver reads: the subject, both parts and the stored receipt (the outbox keeps the id for itself).
+    for (const body of [notice.subject ?? "", html, text, JSON.stringify(r)]) {
+      assert.doesNotMatch(body, /pi_|operator\.example|secret-path/);
+    }
+
+    const cc = paidNotice(job({chargeType: "congestion", zone: "London Congestion Charge", occurredOn: "2026-12-02"}));
+    assert.equal(cc.subject, "Ferro Autopay – Congestion Charge payment received");
+    assert.ok(cc.text.includes("we're paying your Congestion Charge for Wed 2 Dec 2026 now. " +
+      "We'll email you again once TfL confirms it."));
+    const air = paidNotice(job({chargeType: "airport", zone: "Gatwick North", operator: "airport", occurredOn: "2026-12-02"}));
+    assert.equal(air.subject, "Ferro Autopay – Airport drop-off payment received");
+    assert.ok(air.text.includes("we're paying your drop-off charge for Wed 2 Dec 2026 now."));
+    assert.ok(paidNotice(job({operator: null})).text.includes("we're paying the car park now."));
+  });
+
   it("reads a receipt back from the outbox and refuses a broken one", () => {
     assert.deepEqual(receiptFromDoc(JSON.parse(JSON.stringify(sample))), sample);
+    const received = {...sample, stage: "received" as const};
+    assert.deepEqual(receiptFromDoc(JSON.parse(JSON.stringify(received))), received);
+    const older = JSON.parse(JSON.stringify(sample)) as Record<string, unknown>;
+    delete older.stage;
+    assert.equal(receiptFromDoc(older)?.stage, "confirmed", "receipts written before 3 Dec");
     assert.equal(receiptFromDoc({...sample, kind: "pcn"}), null);
     assert.equal(receiptFromDoc({...sample, totalPence: "11.75"}), null);
     assert.equal(receiptFromDoc(null), null);

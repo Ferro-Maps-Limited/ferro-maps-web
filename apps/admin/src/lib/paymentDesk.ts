@@ -195,11 +195,13 @@ export function sortOrders(orders: Order[]): Order[] {
 const RECEIPT_CHARGES = ['parking', 'congestion', 'airport']
 
 /*
- * Email driver on a paid parking, Congestion Charge or airport order sends the Ferro Autopay
- * receipt (3 Dec 2026). Other orders get the plain note of where the order is.
+ * Email driver on a parking, Congestion Charge or airport order sends the Ferro Autopay receipt
+ * (3 Dec 2026): marked PAYMENT RECEIVED while the order waits, PAID & CONFIRMED once it's paid.
+ * Refunded orders and other charges get the plain note of where the order is.
  */
 export function emailsReceipt(order: Order): boolean {
-  return order.status === 'fulfilled' && RECEIPT_CHARGES.includes(order.chargeType)
+  const stage = order.status === 'open' || order.status === 'queued' || order.status === 'fulfilled'
+  return stage && RECEIPT_CHARGES.includes(order.chargeType)
 }
 
 export const STATUS_LOOK: Record<OrderStatus, { label: string; className: string }> = {
