@@ -10,7 +10,7 @@ import {formatPence} from "./fundingMath";
  * The same card goes out when the driver pays, marked PAYMENT RECEIVED until the operator is paid.
  */
 
-export const RECEIPT_SUPPORT_EMAIL = "confirmed@ferromaps.com";
+export const RECEIPT_SUPPORT_EMAIL = "admin@ferromaps.com";
 export const RECEIPT_LOGO_CID = "ferro-logo";
 
 export const RECEIPT_COLORS = {
