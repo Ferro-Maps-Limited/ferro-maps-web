@@ -1550,14 +1550,14 @@ describe("payment emails and the desk alert", () => {
   };
 
   it("lists the parking time only when the price depended on it, and the location code", () => {
-    const hourly = paidNotice({...input, durationMinutes: 90, locationCode: "54321"}).text;
+    const hourly = jobOpenedNotice({...input, durationMinutes: 90, locationCode: "54321"}).text;
     assert.match(hourly, /Parking time: 1 h 30 min/);
     assert.match(hourly, /Location code: 54321/);
     assert.match(jobOpenedNotice({...input, durationMinutes: 120}).text, /Parking time: 2 h/);
-    const flat = paidNotice({...input, durationMinutes: null, locationCode: null}).text;
+    const flat = jobOpenedNotice({...input, durationMinutes: null, locationCode: null}).text;
     assert.doesNotMatch(flat, /Parking time/);
     assert.doesNotMatch(flat, /Location code/);
-    assert.doesNotMatch(paidNotice(input).text, /Parking time/);
+    assert.doesNotMatch(paidNotice({...input, locationCode: "54321"}).text, /Location code/, "the driver's email is the receipt card");
     assert.equal(formatStay(30), "30 min");
     assert.equal(formatStay(120), "2 h");
     assert.equal(formatStay(90), "1 h 30 min");
@@ -1655,15 +1655,19 @@ describe("adding time to a paid stay", () => {
   });
 
   it("tells the desk and the driver which stay the time is added to and when it now ends", () => {
-    const text = paidNotice({
+    const input = {
       paymentIntentId: "pi_ext1", uid: "alice", plate: "AB12CDE", occurredOn: "2026-11-24", zone: "Tesco Extra",
       chargeType: "parking", authorityPence: 250, driverAmountPence: total(250), feePence: fee(250),
       paymentUrl: "https://www.paybyphone.co.uk/", durationMinutes: 60, extendsPaymentId: "pi_root1",
       stayEndsAtMs: Date.UTC(2026, 10, 24, 15, 30),
-    }).text;
+    };
+    const text = jobOpenedNotice(input).text;
     assert.match(text, /Parking time: 1 h/);
     assert.match(text, /Adds time to: pi_root1/);
     assert.match(text, /Paid until: 24 Nov, 15:30/);
+    const driver = paidNotice(input).text;
+    assert.match(driver, /Parked: 14:30 – 15:30 \(1 hr\)/);
+    assert.doesNotMatch(driver, /pi_root1/);
   });
 });
 
@@ -1808,7 +1812,7 @@ describe("stepped prices by day and time (price lists)", () => {
     assert.equal(payment?.durationMinutes, 120);
     assert.equal(payment?.tariffBand, "Up to 2 hours, Mon–Sat 8am–6pm");
     assert.equal(payment?.locationCode, "684268");
-    const text = paidNotice({
+    const text = jobOpenedNotice({
       paymentIntentId: "pi_band1", uid: "alice", plate: "AB12CDE", occurredOn: "2026-11-27", zone: "Gun Quarter CPZ",
       chargeType: "parking", authorityPence: 310, driverAmountPence: total(310), feePence: fee(310),
       paymentUrl: "https://www.ringgo.co.uk/", durationMinutes: 120, tariffBand: payment?.tariffBand as string,
@@ -1882,13 +1886,17 @@ describe("what the driver pays on top of the charge", () => {
       chargeType: "parking", authorityPence: 450, driverAmountPence: 617, feePence: 167, stripeChargePence: 7,
       paymentUrl: "https://www.myringgo.com/",
     };
-    assert.match(paidNotice(input).text, /Driver paid: £6\.17 \(includes £1\.60 Ferro fee and £0\.07 Stripe charge\)/);
+    assert.match(jobOpenedNotice(input).text,
+      /Driver paid: £6\.17 \(includes £1\.60 Ferro fee and £0\.07 Stripe charge\)/);
+    const driver = paidNotice(input).text;
+    assert.match(driver, /Payment processing: £0\.07\nFerro fee: £1\.60\nTotal paid: £6\.17/);
     assert.match(refundedNotice(input, false).text,
       /We've refunded £6\.17, including the Ferro fee and Stripe charge\./);
     assert.match(refundedNotice({...input, refundedPence: 100}, true).text,
       /We've refunded £1\.00\. The Ferro fee and Stripe charge stay on the amount the authority actually charged\./);
     const older = {...input, driverAmountPence: 610, feePence: 160, stripeChargePence: 0};
-    assert.match(paidNotice(older).text, /Driver paid: £6\.10 \(includes £1\.60 Ferro fee\)/);
+    assert.match(jobOpenedNotice(older).text, /Driver paid: £6\.10 \(includes £1\.60 Ferro fee\)/);
+    assert.doesNotMatch(paidNotice(older).text, /Payment processing/);
     assert.match(refundedNotice(older, false).text, /including the Ferro fee\./);
   });
 });

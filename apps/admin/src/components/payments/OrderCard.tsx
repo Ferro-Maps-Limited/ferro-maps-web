@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Check, Copy, ExternalLink, Mail } from 'lucide-react'
 import {
   STATUS_LOOK,
+  emailsReceipt,
   formatStay,
   londonClock,
   londonTime,
@@ -119,6 +120,7 @@ export default function OrderCard(props: OrderCardProps) {
   const provider = providerName(order)
   const working = busy === order.id
   const emailing = busy === `email:${order.id}`
+  const receipt = emailsReceipt(order)
   const active = order.status === 'open' || order.status === 'queued'
   const options = props.assignee && !props.assignees.includes(props.assignee)
     ? [...props.assignees, props.assignee]
@@ -292,10 +294,15 @@ export default function OrderCard(props: OrderCardProps) {
             type="button"
             disabled={emailing || !order.uid || order.status === 'unknown'}
             className={quietButton}
-            onClick={() => void props.run(`email:${order.id}`, props.onEmail, 'Email sent to the driver.')}
+            title={receipt ?
+              (active ? 'Sends the driver the Ferro Autopay receipt, marked payment received' :
+                'Sends the driver the Ferro Autopay receipt again') :
+              'Emails the driver where this order is'}
+            onClick={() => void props.run(`email:${order.id}`, props.onEmail,
+              receipt ? 'Receipt sent to the driver.' : 'Email sent to the driver.')}
           >
             <Mail size={14} aria-hidden />
-            {emailing ? 'Sending…' : 'Email driver'}
+            {emailing ? 'Sending…' : receipt ? 'Email receipt' : 'Email driver'}
           </button>
           {order.driverEmailedAtMs > 0 && (
             <span className="text-xs text-text-tertiary">Emailed {londonTime(order.driverEmailedAtMs)}</span>

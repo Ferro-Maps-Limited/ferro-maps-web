@@ -11,7 +11,7 @@ import {
 import {ParkingPaymentError, serviceFeePence} from "../src/parking/contract";
 import {runParkingPaymentRequest, type ParkingStripe, type PaymentIntentShape} from "../src/parking/payments";
 import {remindOpenJobsNearDeadline} from "../src/parking/authorityDesk";
-import {paidNotice} from "../src/parking/notices";
+import {jobOpenedNotice, paidNotice} from "../src/parking/notices";
 import {pricingClock} from "../src/parking/sheetPricing";
 import {EXPECTED_STRIPE_ACCOUNT_ID} from "../src/parking/stripeClient";
 import {clearDb, testDb} from "./support";
@@ -73,14 +73,18 @@ describe("congestion charge days and deadlines", () => {
     assert.notEqual(id, congestionVisitId("2026-11-26", "AB12CDE"));
   });
 
-  it("tells the driver and the desk when TfL must be paid by", () => {
-    const text = paidNotice({
+  it("tells the desk when TfL must be paid by, and the driver which day is paid", () => {
+    const input = {
       paymentIntentId: "pi_cc1", uid: "alice", plate: "AB12CDE", occurredOn: "2026-11-27",
       zone: "London Congestion Charge", chargeType: "congestion", authorityPence: 1800, driverAmountPence: 1800 + serviceFeePence(1800),
       feePence: serviceFeePence(1800), paymentUrl: "https://tfl.gov.uk/", deadlineAtMs: ms("2026-12-01T00:00:00Z"),
-    }).text;
-    assert.match(text, /Pay by: 30 Nov, 23:59/);
-    assert.match(text, /Zone: London Congestion Charge/);
+    };
+    const desk = jobOpenedNotice(input).text;
+    assert.match(desk, /Pay by: 30 Nov, 23:59/);
+    assert.match(desk, /Zone: London Congestion Charge/);
+    const driver = paidNotice(input).text;
+    assert.match(driver, /Congestion Charge for Fri 27 Nov 2026/);
+    assert.match(driver, /Zone: London Congestion Charge/);
   });
 });
 

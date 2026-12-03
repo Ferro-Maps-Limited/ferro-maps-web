@@ -395,6 +395,44 @@ describe("authority payments", () => {
     }
   });
 
+  it("the desk's Email driver button sends the receipt again for a paid order", async () => {
+    const db = testDb(PROJECT);
+    await paidJob(100_000);
+    const mocked = mockStripe(shape());
+    const fulfill = db.collection("authorityPaymentActionRequests").doc("act-desk-receipt");
+    await fulfill.set({
+      requestedBy: "admin", paymentIntentId: "pi_job1", action: "fulfill",
+      authorityReference: "RG-300", status: "pending",
+    });
+    await handleAuthorityAction(db, mocked.refundClient, fulfill);
+
+    const press = db.collection("driverEmailRequests").doc("e-receipt");
+    await press.set({requestedBy: "admin", paymentIntentId: "pi_job1", status: "pending", createdAt: Timestamp.now()});
+    await handleDriverEmailRequest(db, press, Date.now() + 120_000);
+    assert.equal((await press.get()).get("status"), "done");
+    const outbox = (await db.collection("paymentNotifications").doc("pi_job1:desk:e-receipt").get()).data();
+    assert.equal(outbox?.event, "desk_fulfilled");
+    assert.equal(outbox?.subject, "Ferro Autopay – Parking receipt");
+    assert.equal(outbox?.receipt?.operatorReference, "RG-300");
+    const first = (await db.collection("paymentNotifications").doc("pi_job1:fulfilled").get()).data();
+    assert.equal(outbox?.receipt?.orderRef, first?.receipt?.orderRef, "the same Ferro order number as the first receipt");
+
+    const sent: EmailMessage[] = [];
+    await deliverNotification(db, "pi_job1:desk:e-receipt", {
+      sendEmail: async (message: EmailMessage) => {
+        sent.push(message);
+      },
+      postSlack: async () => undefined,
+      emailForUid: async () => "ada@example.com",
+      cardForPayment: async () => ({brand: "visa", last4: "4242"}),
+    });
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0]?.subject, "Ferro Autopay – Parking receipt");
+    assert.deepEqual(sent[0]?.to, ["ada@example.com"]);
+    assert.ok(sent[0]?.html.includes("RG-300"));
+    assert.equal(sent[0]?.inline?.[0]?.cid, "ferro-logo");
+  });
+
   it("still sends the receipt when the card can't be read", async () => {
     const db = testDb(PROJECT);
     await db.collection("paymentNotifications").doc("pi_job9:fulfilled").set({
@@ -483,7 +521,9 @@ describe("authority payments", () => {
     assert.equal(mail?.channel, "email");
     assert.equal(mail?.event, "desk_paid");
     assert.equal(mail?.uid, "alice");
-    assert.equal(mail?.subject, "Your Ferro Maps payment");
+    assert.equal(mail?.subject, "Ferro Autopay – Parking payment received");
+    assert.equal(mail?.receipt?.stage, "received");
+    assert.doesNotMatch(JSON.stringify(mail), /We've taken|Pay: https|Payment: pi_/);
     assert.equal(mail?.status, "pending");
     let job = (await db.collection("authorityPayments").doc("pi_job1").get()).data();
     assert.equal(job?.driverEmailCount, 1);

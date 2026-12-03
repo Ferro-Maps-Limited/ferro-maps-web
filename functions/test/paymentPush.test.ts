@@ -23,14 +23,14 @@ const FACTS = {
 };
 
 describe("parking payment push copy", () => {
-  it("keeps the paid email as it is", () => {
+  it("keeps the paid email as it is for other charges", () => {
     const email = paidNotice({
       paymentIntentId: "pi_email1",
       uid: "alice",
       plate: "AB12CDE",
       occurredOn: "2026-11-16",
       zone: "Yard",
-      chargeType: "parking",
+      chargeType: "pcn",
       authorityPence: 450,
       driverAmountPence: 610,
       feePence: 160,
@@ -41,6 +41,7 @@ describe("parking payment push copy", () => {
     assert.equal(email.subject, "Your Ferro Maps payment");
     assert.match(email.text, /^We've taken your Ferro Maps payment\./);
     assert.equal(email.text.includes("parking charge payment taken"), false);
+    assert.equal(email.receipt, undefined);
   });
 
   it("names the charge type and the amount, and does not fill either in", () => {

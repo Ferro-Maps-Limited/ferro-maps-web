@@ -14,6 +14,7 @@ import {
   type ReceiptCard,
   type ReceiptData,
   type ReceiptKind,
+  type ReceiptStage,
 } from "./receiptEmail";
 import {RECEIPT_LOGO_PNG_BASE64} from "./receiptLogo";
 import {
@@ -146,6 +147,16 @@ function slack(id: string, event: string, input: JobNoticeInput | undefined, tex
 }
 
 export function paidNotice(input: JobNoticeInput): Notice {
+  // Parking, the Congestion Charge and airport drop-offs get the receipt card, marked
+  // PAYMENT RECEIVED, with no payment id or operator link (3 Dec 2026).
+  const kind = receiptKind(input.chargeType);
+  if (kind) {
+    const receipt = receiptFromJob(input, kind, "received");
+    return {
+      ...email(`${input.paymentIntentId}:paid`, "paid", input, receiptSubject(receipt), receiptText(receipt)),
+      receipt,
+    };
+  }
   return email(
     `${input.paymentIntentId}:paid`,
     "paid",
@@ -178,17 +189,25 @@ function receiptOperator(input: JobNoticeInput, kind: ReceiptKind): string | nul
   return name;
 }
 
-/* The receipt's facts, from the job. Driver-facing only: no payment, payout or bank ids. */
-export function receiptFromJob(input: JobNoticeInput, kind: ReceiptKind, nowMs = Date.now()): ReceiptData {
+/* The receipt's facts, from the job. Driver-facing only: no payment, payout or bank ids. Before
+ * the operator is paid (received) there's no operator reference and nothing refunded yet. */
+export function receiptFromJob(
+  input: JobNoticeInput,
+  kind: ReceiptKind,
+  stage: ReceiptStage = "confirmed",
+  nowMs = Date.now(),
+): ReceiptData {
+  const received = stage === "received";
   const paidAtMs = input.paidAtMs ?? nowMs;
-  const charged = input.authorityChargedPence ?? input.authorityPence;
-  const refunded = input.refundedPence ?? Math.max(0, input.authorityPence - charged);
+  const charged = received ? input.authorityPence : input.authorityChargedPence ?? input.authorityPence;
+  const refunded = received ? 0 : input.refundedPence ?? Math.max(0, input.authorityPence - charged);
   const stripe = input.stripeChargePence ?? 0;
   const end = kind === "parking" && input.stayEndsAtMs ? input.stayEndsAtMs : null;
   const start = end !== null && input.durationMinutes ? end - input.durationMinutes * 60_000 : null;
   const address = input.address ? clean(input.address) : "";
   return {
     kind,
+    stage,
     plate: input.plate,
     location: kind === "parking" && address ? address : clean(input.zone),
     operator: receiptOperator(input, kind),
@@ -201,7 +220,7 @@ export function receiptFromJob(input: JobNoticeInput, kind: ReceiptKind, nowMs =
     processingPence: stripe,
     ferroFeePence: Math.max(0, input.feePence - stripe),
     totalPence: Math.max(0, input.driverAmountPence - refunded),
-    operatorReference: input.authorityReference ? clean(input.authorityReference) : null,
+    operatorReference: !received && input.authorityReference ? clean(input.authorityReference) : null,
     orderRef: ferroOrderRef(input.paymentIntentId, paidAtMs),
   };
 }
@@ -427,6 +446,8 @@ export function receiptFromDoc(raw: unknown): ReceiptData | null {
   if (paidAtMs === null) return null;
   return {
     kind,
+    // Receipts written before the received stage were all for paid operators.
+    stage: r.stage === "received" ? "received" : "confirmed",
     plate: textOrNull(r.plate),
     location: r.location,
     operator: textOrNull(r.operator),

@@ -88,7 +88,9 @@ describe("payment push outbox", () => {
     const email = await db.collection("paymentNotifications").doc("pi_paid1:paid").get();
     const push = await db.collection("paymentNotifications").doc("pi_paid1:paid:push").get();
     assert.equal(email.get("channel"), "email");
-    assert.match(String(email.get("text")), /^We've taken your Ferro Maps payment\./);
+    assert.equal(email.get("subject"), "Ferro Autopay – Parking payment received");
+    assert.equal(email.get("receipt")?.stage, "received");
+    assert.doesNotMatch(String(email.get("text")), /pi_paid1|https:/);
     assert.equal(push.get("channel"), "push");
     assert.equal(push.get("payloadStatus"), "paid");
     assert.equal(push.get("placeId"), "place-1");

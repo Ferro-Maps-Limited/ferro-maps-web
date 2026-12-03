@@ -7,6 +7,7 @@ import {formatPence} from "./fundingMath";
  * for a parking stay, a Congestion Charge day or an airport drop-off. Ferro blue page, navy card,
  * white text and gold accents, built from tables with inline styles so Gmail, Apple Mail and
  * Outlook draw it the same. Driver-facing only: it never carries a Stripe, payout or bank id.
+ * The same card goes out when the driver pays, marked PAYMENT RECEIVED until the operator is paid.
  */
 
 export const RECEIPT_SUPPORT_EMAIL = "confirmed@ferromaps.com";
@@ -25,13 +26,19 @@ export const RECEIPT_COLORS = {
   footer: "#8B96A8",
   badge: "#173A2B",
   badgeText: "#6BDB97",
+  receivedBadge: "#3A3117",
+  receivedBadgeText: "#E8C65A",
 } as const;
 
 export type ReceiptKind = "parking" | "congestion" | "airport";
 
+/* received: the driver has paid Ferro and Ferro is paying the operator. confirmed: the operator is paid. */
+export type ReceiptStage = "received" | "confirmed";
+
 /* What the receipt says. Everything here is safe for the driver to read. */
 export interface ReceiptData {
   kind: ReceiptKind;
+  stage: ReceiptStage;
   plate: string | null;
   location: string;
   operator: string | null;
@@ -82,8 +89,19 @@ const CHARGE_LABELS: Record<ReceiptKind, string> = {
   airport: "Drop-off charge",
 };
 
+const RECEIVED_SUBJECTS: Record<ReceiptKind, string> = {
+  parking: "Parking payment received",
+  congestion: "Congestion Charge payment received",
+  airport: "Airport drop-off payment received",
+};
+
+const BADGES: Record<ReceiptStage, string> = {
+  received: "PAYMENT RECEIVED",
+  confirmed: "PAID & CONFIRMED",
+};
+
 export function receiptSubject(r: ReceiptData): string {
-  return `Ferro Autopay – ${TITLES[r.kind]}`;
+  return `Ferro Autopay – ${r.stage === "received" ? RECEIVED_SUBJECTS[r.kind] : TITLES[r.kind]}`;
 }
 
 function londonParts(ms: number): Record<string, string> {
@@ -165,7 +183,19 @@ function escapeHtml(value: string): string {
     .replace(/'/g, "&#39;");
 }
 
+function receivedIntro(r: ReceiptData): string {
+  if (r.kind === "congestion") {
+    return `We've got your payment and we're paying your Congestion Charge for ${dayLabel(r.day)} now. ` +
+      "We'll email you again once TfL confirms it.";
+  }
+  const paying = r.kind === "airport" ?
+    `your drop-off charge for ${dayLabel(r.day)}` :
+    (r.operator ? clean(r.operator) : "the car park");
+  return `We've got your payment and we're paying ${paying} now. We'll email you again once it's confirmed.`;
+}
+
 function intro(r: ReceiptData): string {
+  if (r.stage === "received") return receivedIntro(r);
   if (r.kind === "congestion") {
     return `Your Congestion Charge for ${dayLabel(r.day)} is paid, so no penalty to worry about.`;
   }
@@ -216,7 +246,7 @@ function rows(r: ReceiptData, card: ReceiptCard | null | undefined): Row[] {
 export function receiptText(r: ReceiptData, card?: ReceiptCard | null): string {
   return [
     receiptSubject(r),
-    "PAID & CONFIRMED",
+    BADGES[r.stage],
     "",
     intro(r),
     "",
@@ -252,6 +282,10 @@ export function receiptHtml(r: ReceiptData, card?: ReceiptCard | null): string {
   const c = RECEIPT_COLORS;
   const title = TITLES[r.kind];
   const text = intro(r);
+  const received = r.stage === "received";
+  const badge = received ? c.receivedBadge : c.badge;
+  const badgeText = received ? c.receivedBadgeText : c.badgeText;
+  const badgeLabel = `${received ? "" : "&#10003; "}${escapeHtml(BADGES[r.stage])}`;
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -280,7 +314,7 @@ export function receiptHtml(r: ReceiptData, card?: ReceiptCard | null): string {
 <tr><td align="center" style="padding:0 0 12px 0;font-family:${FONT};font-size:12px;line-height:16px;font-weight:700;letter-spacing:3px;color:${c.gold};">FERRO AUTOPAY</td></tr>
 <tr><td align="center" style="padding:0 0 14px 0;">
 <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
-<td bgcolor="${c.badge}" style="background-color:${c.badge};border-radius:12px;padding:4px 14px;font-family:${FONT};font-size:12px;line-height:16px;font-weight:700;color:${c.badgeText};">&#10003; PAID &amp; CONFIRMED</td>
+<td bgcolor="${badge}" style="background-color:${badge};border-radius:12px;padding:4px 14px;font-family:${FONT};font-size:12px;line-height:16px;font-weight:700;color:${badgeText};">${badgeLabel}</td>
 </tr></table>
 </td></tr>
 <tr><td align="center" style="padding:0 0 8px 0;font-family:${FONT};font-size:22px;line-height:28px;font-weight:700;color:${c.strong};">${escapeHtml(title)}</td></tr>

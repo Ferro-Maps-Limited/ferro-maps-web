@@ -241,6 +241,10 @@ export async function ensureAuthorityJob(
       tariffBand: pay.get("tariffBand"),
       deadlineAt,
       stayEndsAt: pay.get("stayEndsAt"),
+      // For the receipt card sent with the paid email.
+      operator: pay.get("operator"),
+      address: redactCardNumbers(text(pay.get("address"))).slice(0, 200),
+      createdAt: Timestamp.fromMillis(nowMs),
     });
     const notices: Notice[] = [paidNotice(input)];
     const paidPush = paymentPushFor("paid", paymentIntentId, pay, pay.get("amount"));

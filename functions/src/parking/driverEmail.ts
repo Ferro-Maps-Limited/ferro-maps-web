@@ -9,8 +9,9 @@ export const DRIVER_EMAIL_GAP_MS = 60_000;
 /*
  * The email the desk's Email driver button sends: where the order is now.
  * Waiting or open: we have the payment and are paying the operator. Paid: the
- * operator payment is done, with its reference. Refunded: the refund. Each
- * press is its own outbox doc, so the email can be sent again.
+ * operator payment is done, with its reference. Refunded: the refund. Parking,
+ * Congestion Charge and airport orders get the Ferro Autopay receipt card for
+ * the first two. Each press is its own outbox doc, so the email can be sent again.
  */
 export function deskEmailNotice(
   paymentIntentId: string,
