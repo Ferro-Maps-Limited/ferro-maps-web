@@ -93,11 +93,11 @@ describe("Ferro Autopay receipt", () => {
       "Operator reference: WM-5528173",
       "Ferro order: FP-20261201-0042",
       "",
-      "Questions? confirmed@ferromaps.com",
+      "Questions? admin@ferromaps.com",
     ]);
     const html = receiptHtml(sample, visa);
     for (const piece of ["FERRO AUTOPAY", "PAID &amp; CONFIRMED", "Parking receipt", "AB12 CDE", "£11.75",
-      "Visa ending 4242", "WM-5528173", "FP-20261201-0042", "mailto:confirmed@ferromaps.com", `cid:${RECEIPT_LOGO_CID}`]) {
+      "Visa ending 4242", "WM-5528173", "FP-20261201-0042", "mailto:admin@ferromaps.com", `cid:${RECEIPT_LOGO_CID}`]) {
       assert.ok(html.includes(piece), piece);
     }
   });
