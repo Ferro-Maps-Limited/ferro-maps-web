@@ -13,7 +13,7 @@ import {
 import {handleDriverEmailRequest} from "../src/parking/driverEmail";
 import {handleStripeBalanceRequest} from "../src/parking/stripeBalance";
 import {ensureAuthorityJob} from "../src/parking/authorityJobs";
-import {deliverNotification} from "../src/parking/notices";
+import {deliverNotification, type EmailMessage} from "../src/parking/notices";
 import {clearDb, testDb} from "./support";
 
 const PROJECT = "demo-ferromaps-authority";
@@ -352,6 +352,76 @@ describe("authority payments", () => {
     });
     await runParkingPaymentRequest(db, mocked.stripe, confirm, PUBLISHABLE);
   }
+
+  it("sends the Ferro Autopay receipt once the operator payment is done", async () => {
+    const db = testDb(PROJECT);
+    await paidJob(100_000);
+    const mocked = mockStripe(shape());
+    const fulfill = db.collection("authorityPaymentActionRequests").doc("act-receipt");
+    await fulfill.set({
+      requestedBy: "admin", paymentIntentId: "pi_job1", action: "fulfill",
+      authorityReference: "RG-200", status: "pending",
+    });
+    await handleAuthorityAction(db, mocked.refundClient, fulfill);
+    const outbox = (await db.collection("paymentNotifications").doc("pi_job1:fulfilled").get()).data();
+    assert.equal(outbox?.subject, "Ferro Autopay – Parking receipt");
+    assert.equal(outbox?.receipt?.kind, "parking");
+    assert.equal(outbox?.receipt?.operatorReference, "RG-200");
+    assert.match(outbox?.receipt?.orderRef, /^FP-\d{8}-\d{4}$/);
+
+    const sent: EmailMessage[] = [];
+    const deps = {
+      sendEmail: async (message: EmailMessage) => {
+        sent.push(message);
+      },
+      postSlack: async () => undefined,
+      emailForUid: async () => "ada@example.com",
+      cardForPayment: async () => ({brand: "visa", last4: "4242"}),
+    };
+    await deliverNotification(db, "pi_job1:fulfilled", deps);
+    await deliverNotification(db, "pi_job1:fulfilled", deps);
+    assert.equal(sent.length, 1, "sent once");
+    const mail = sent[0];
+    assert.deepEqual(mail?.to, ["ada@example.com"]);
+    assert.deepEqual(mail?.bcc, ["pay@ferromaps.com"]);
+    assert.equal(mail?.subject, "Ferro Autopay – Parking receipt");
+    assert.ok(mail?.html.includes("Visa ending 4242"));
+    assert.ok(mail?.html.includes("RG-200"));
+    assert.ok(mail?.text.includes("Paid with: Visa ending 4242"));
+    assert.equal(mail?.inline?.[0]?.cid, "ferro-logo");
+    for (const body of [mail?.html ?? "", mail?.text ?? ""]) {
+      assert.ok(!body.includes("pi_job1"), "no Stripe id in the receipt");
+      assert.ok(!body.includes("example.com/pay"), "no operator payment link");
+    }
+  });
+
+  it("still sends the receipt when the card can't be read", async () => {
+    const db = testDb(PROJECT);
+    await db.collection("paymentNotifications").doc("pi_job9:fulfilled").set({
+      channel: "email", event: "fulfilled", subject: "Ferro Autopay – Parking receipt", text: "x",
+      uid: "alice", paymentIntentId: "pi_job9", status: "pending",
+      receipt: {
+        kind: "parking", plate: "AB12CDE", location: "Wardour St", operator: null, day: "2026-12-01",
+        startMs: null, endMs: null, durationMinutes: null, paidAtMs: Date.parse("2026-12-01T13:31:00Z"),
+        chargePence: 980, processingPence: 35, ferroFeePence: 160, totalPence: 1175,
+        operatorReference: null, orderRef: "FP-20261201-0042",
+      },
+    });
+    const sent: EmailMessage[] = [];
+    await deliverNotification(db, "pi_job9:fulfilled", {
+      sendEmail: async (message: EmailMessage) => {
+        sent.push(message);
+      },
+      postSlack: async () => undefined,
+      emailForUid: async () => "ada@example.com",
+      cardForPayment: async () => {
+        throw new Error("stripe down");
+      },
+    });
+    assert.equal(sent.length, 1);
+    assert.ok(!sent[0]?.text.includes("Paid with"));
+    assert.equal((await db.collection("paymentNotifications").doc("pi_job9:fulfilled").get()).get("status"), "sent");
+  });
 
   it("moves the balance to the bank figure once, records the change, and opens a queued job", async () => {
     const db = testDb(PROJECT);

@@ -120,6 +120,10 @@ export function noticeInput(id: string, data: Record<string, unknown>): JobNotic
     deadlineAtMs: data.deadlineAt instanceof Timestamp ? data.deadlineAt.toMillis() : null,
     stayEndsAtMs: data.stayEndsAt instanceof Timestamp ? data.stayEndsAt.toMillis() :
       (typeof data.stayEndsAtMs === "number" ? data.stayEndsAtMs : null),
+    operator: text(data.operator) || null,
+    address: text(data.address) || null,
+    paidAtMs: data.createdAt instanceof Timestamp ? data.createdAt.toMillis() : null,
+    authorityChargedPence: pence(data.authorityChargedPence),
   };
 }
 

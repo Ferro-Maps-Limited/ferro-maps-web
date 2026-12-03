@@ -5,6 +5,18 @@ import {isPaymentIntentId, isSafeId, PAYMENTS, PAYMENT_NOTIFICATIONS} from "./co
 import {redactCardNumbers} from "./cardGuard";
 import {formatPence} from "./fundingMath";
 import {
+  ferroOrderRef,
+  receiptHtml,
+  receiptKind,
+  receiptSubject,
+  receiptText,
+  RECEIPT_LOGO_CID,
+  type ReceiptCard,
+  type ReceiptData,
+  type ReceiptKind,
+} from "./receiptEmail";
+import {RECEIPT_LOGO_PNG_BASE64} from "./receiptLogo";
+import {
   isDeadFcmTokenError,
   classifyFcmToken,
   parkingPaymentPushMessage,
@@ -28,6 +40,8 @@ export interface Notice {
   uid?: string;
   placeId?: string;
   payloadStatus?: string;
+  /* The Ferro Autopay receipt: sent as the designed email instead of `text` alone. */
+  receipt?: ReceiptData;
 }
 
 export interface JobNoticeInput {
@@ -57,6 +71,12 @@ export interface JobNoticeInput {
   deadlineAtMs?: number | null;
   /* When the paid time ends (hourly stays and added time). */
   stayEndsAtMs?: number | null;
+  /* For the receipt: the operator's name, the car park's address and when the driver paid. */
+  operator?: string | null;
+  address?: string | null;
+  paidAtMs?: number | null;
+  /* What the operator actually charged, when the desk recorded less than the authority amount. */
+  authorityChargedPence?: number | null;
 }
 
 /* 24 Nov, 15:30 in London time. */
@@ -150,7 +170,52 @@ export function jobOpenedNotice(input: JobNoticeInput): Notice {
   );
 }
 
+/* The operator name for the receipt: a server-priced charge stores its type there instead. */
+function receiptOperator(input: JobNoticeInput, kind: ReceiptKind): string | null {
+  if (kind === "congestion") return "Transport for London";
+  const name = input.operator ? clean(input.operator) : "";
+  if (!name || name === input.chargeType) return null;
+  return name;
+}
+
+/* The receipt's facts, from the job. Driver-facing only: no payment, payout or bank ids. */
+export function receiptFromJob(input: JobNoticeInput, kind: ReceiptKind, nowMs = Date.now()): ReceiptData {
+  const paidAtMs = input.paidAtMs ?? nowMs;
+  const charged = input.authorityChargedPence ?? input.authorityPence;
+  const refunded = input.refundedPence ?? Math.max(0, input.authorityPence - charged);
+  const stripe = input.stripeChargePence ?? 0;
+  const end = kind === "parking" && input.stayEndsAtMs ? input.stayEndsAtMs : null;
+  const start = end !== null && input.durationMinutes ? end - input.durationMinutes * 60_000 : null;
+  const address = input.address ? clean(input.address) : "";
+  return {
+    kind,
+    plate: input.plate,
+    location: kind === "parking" && address ? address : clean(input.zone),
+    operator: receiptOperator(input, kind),
+    day: clean(input.occurredOn),
+    startMs: start,
+    endMs: start !== null ? end : null,
+    durationMinutes: input.durationMinutes ?? null,
+    paidAtMs,
+    chargePence: charged,
+    processingPence: stripe,
+    ferroFeePence: Math.max(0, input.feePence - stripe),
+    totalPence: Math.max(0, input.driverAmountPence - refunded),
+    operatorReference: input.authorityReference ? clean(input.authorityReference) : null,
+    orderRef: ferroOrderRef(input.paymentIntentId, paidAtMs),
+  };
+}
+
 export function fulfilledNotice(input: JobNoticeInput): Notice {
+  // Parking, the Congestion Charge and airport drop-offs get the Ferro Autopay receipt (3 Dec 2026).
+  const kind = receiptKind(input.chargeType);
+  if (kind) {
+    const receipt = receiptFromJob(input, kind);
+    return {
+      ...email(`${input.paymentIntentId}:fulfilled`, "fulfilled", input, receiptSubject(receipt), receiptText(receipt)),
+      receipt,
+    };
+  }
   const reference = input.authorityReference ? clean(input.authorityReference) : "recorded";
   return email(
     `${input.paymentIntentId}:fulfilled`,
@@ -295,14 +360,34 @@ export function writeMissingNotices(tx: Transaction, rows: StagedNotice[]): void
       ...(row.notice.uid ? {uid: row.notice.uid} : {}),
       ...(row.notice.placeId ? {placeId: row.notice.placeId} : {}),
       ...(row.notice.payloadStatus ? {payloadStatus: row.notice.payloadStatus} : {}),
+      ...(row.notice.receipt ? {receipt: row.notice.receipt} : {}),
       status: "pending",
       createdAt: FieldValue.serverTimestamp(),
     });
   }
 }
 
+/* An image shown in the body by `cid:`, such as the receipt's logo. */
+export interface InlineImage {
+  cid: string;
+  filename: string;
+  type: string;
+  contentBase64: string;
+}
+
+export interface EmailMessage {
+  to: string[];
+  bcc?: string[];
+  subject: string;
+  text: string;
+  html: string;
+  inline?: InlineImage[];
+}
+
 export interface NoticeDelivery {
-  sendEmail: (input: {to: string[]; subject: string; text: string; html: string}) => Promise<void>;
+  sendEmail: (input: EmailMessage) => Promise<void>;
+  /* The card a payment was made with (brand and last four), for the receipt. Optional. */
+  cardForPayment?: (paymentIntentId: string) => Promise<ReceiptCard | null>;
   postSlack: (text: string) => Promise<void>;
   emailForUid: (uid: string) => Promise<string | null>;
   sendPush?: (message: Message) => Promise<void>;
@@ -315,6 +400,61 @@ function escapeHtml(value: string): string {
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;");
+}
+
+function isWhole(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
+function textOrNull(value: unknown): string | null {
+  return typeof value === "string" && value.trim() ? value : null;
+}
+
+function msOrNull(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+/* A receipt read back from the outbox, or null when it isn't one we wrote. */
+export function receiptFromDoc(raw: unknown): ReceiptData | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  const kind = typeof r.kind === "string" ? receiptKind(r.kind) : null;
+  if (!kind || typeof r.location !== "string" || typeof r.day !== "string" || typeof r.orderRef !== "string") return null;
+  if (!isWhole(r.chargePence) || !isWhole(r.processingPence) || !isWhole(r.ferroFeePence) || !isWhole(r.totalPence)) {
+    return null;
+  }
+  const paidAtMs = msOrNull(r.paidAtMs);
+  if (paidAtMs === null) return null;
+  return {
+    kind,
+    plate: textOrNull(r.plate),
+    location: r.location,
+    operator: textOrNull(r.operator),
+    day: r.day,
+    startMs: msOrNull(r.startMs),
+    endMs: msOrNull(r.endMs),
+    durationMinutes: isWhole(r.durationMinutes) ? r.durationMinutes : null,
+    paidAtMs,
+    chargePence: r.chargePence,
+    processingPence: r.processingPence,
+    ferroFeePence: r.ferroFeePence,
+    totalPence: r.totalPence,
+    operatorReference: textOrNull(r.operatorReference),
+    orderRef: r.orderRef,
+  };
+}
+
+/* The receipt email: to the driver (or the payments inbox when there's no driver address), with
+ * the payments inbox copied privately, the logo inline and the plain text alongside. */
+export function receiptMessage(receipt: ReceiptData, driver: string | null, card: ReceiptCard | null): EmailMessage {
+  return {
+    to: [driver ?? PAYMENTS_EMAIL],
+    ...(driver && driver !== PAYMENTS_EMAIL ? {bcc: [PAYMENTS_EMAIL]} : {}),
+    subject: receiptSubject(receipt),
+    text: receiptText(receipt, card),
+    html: receiptHtml(receipt, card),
+    inline: [{cid: RECEIPT_LOGO_CID, filename: "ferro-maps.png", type: "image/png", contentBase64: RECEIPT_LOGO_PNG_BASE64}],
+  };
 }
 
 export function htmlFromText(text: string): string {
@@ -350,6 +490,22 @@ export async function deliverNotification(
     const text = typeof snap.get("text") === "string" ? snap.get("text") as string : "";
     if (channel === "slack") {
       await deps.postSlack(text);
+    } else if (channel === "email" && receiptFromDoc(snap.get("receipt"))) {
+      const receipt = receiptFromDoc(snap.get("receipt")) as ReceiptData;
+      const uid = snap.get("uid");
+      const driver = typeof uid === "string" ? await deps.emailForUid(uid) : null;
+      const paymentId = snap.get("paymentIntentId");
+      let card: ReceiptCard | null = null;
+      if (deps.cardForPayment && isPaymentIntentId(paymentId)) {
+        try {
+          card = await deps.cardForPayment(paymentId);
+        } catch (err) {
+          // The receipt still goes, without the Paid with line.
+          logger.warn("receipt card lookup failed", {name: err instanceof Error ? err.name : "unknown"});
+        }
+      }
+      await deps.sendEmail(receiptMessage(receipt, driver, card));
+      if (!driver) await ref.set({driverEmailMissing: true}, {merge: true});
     } else if (channel === "email") {
       const uid = snap.get("uid");
       const driver = typeof uid === "string" ? await deps.emailForUid(uid) : null;

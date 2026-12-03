@@ -1,0 +1,217 @@
+import assert from "node:assert/strict";
+import {describe, it} from "node:test";
+import {
+  cardLine,
+  displayPlate,
+  ferroOrderRef,
+  receiptDuration,
+  receiptHtml,
+  receiptKind,
+  receiptSubject,
+  receiptText,
+  RECEIPT_COLORS,
+  RECEIPT_LOGO_CID,
+  type ReceiptData,
+} from "../src/parking/receiptEmail";
+import {receiptFromDoc, receiptFromJob, receiptMessage, PAYMENTS_EMAIL, type JobNoticeInput} from "../src/parking/notices";
+import {sendgridMessage} from "../src/parking/onPaymentNotificationCreated";
+
+const at = (s: string) => Date.parse(s);
+
+/* The sample in the design: a 2-hour stay in Westminster, paid at 13:31 on 1 Dec 2026. */
+const sample: ReceiptData = {
+  kind: "parking",
+  plate: "AB12CDE",
+  location: "Bay 4412, Wardour St, Westminster W1",
+  operator: "Westminster City Council",
+  day: "2026-12-01",
+  startMs: at("2026-12-01T13:30:00Z"),
+  endMs: at("2026-12-01T15:30:00Z"),
+  durationMinutes: 120,
+  paidAtMs: at("2026-12-01T13:31:00Z"),
+  chargePence: 980,
+  processingPence: 35,
+  ferroFeePence: 160,
+  totalPence: 1175,
+  operatorReference: "WM-5528173",
+  orderRef: "FP-20261201-0042",
+};
+const visa = {brand: "visa", last4: "4242"};
+
+function job(over: Partial<JobNoticeInput> = {}): JobNoticeInput {
+  return {
+    paymentIntentId: "pi_3SecretStripeId",
+    uid: "alice",
+    plate: "AB12CDE",
+    occurredOn: "2026-12-01",
+    zone: "Wardour St",
+    chargeType: "parking",
+    authorityPence: 980,
+    driverAmountPence: 1175,
+    feePence: 195,
+    stripeChargePence: 35,
+    paymentUrl: "https://operator.example/pay/secret-path",
+    authorityReference: "WM-5528173",
+    durationMinutes: 120,
+    stayEndsAtMs: at("2026-12-01T15:30:00Z"),
+    operator: "Westminster City Council",
+    address: "Bay 4412, Wardour St, Westminster W1",
+    paidAtMs: at("2026-12-01T13:31:00Z"),
+    ...over,
+  };
+}
+
+describe("Ferro Autopay receipt", () => {
+  it("has the subject, badge, title and every row of the design", () => {
+    assert.equal(receiptSubject(sample), "Ferro Autopay – Parking receipt");
+    const text = receiptText(sample, visa);
+    assert.deepEqual(text.split("\n"), [
+      "Ferro Autopay – Parking receipt",
+      "PAID & CONFIRMED",
+      "",
+      "Your parking is paid. You're covered until 15:30, so no fine to worry about.",
+      "",
+      "Vehicle: AB12 CDE",
+      "Location: Bay 4412, Wardour St, Westminster W1",
+      "Operator: Westminster City Council",
+      "Parked: 13:30 – 15:30 (2 hrs)",
+      "Paid at: 13:31 UK · 1 Dec 2026",
+      "Parking charge: £9.80",
+      "Payment processing: £0.35",
+      "Ferro fee: £1.60",
+      "Total paid: £11.75",
+      "Paid with: Visa ending 4242",
+      "Operator reference: WM-5528173",
+      "Ferro order: FP-20261201-0042",
+      "",
+      "Questions? confirmed@ferromaps.com",
+    ]);
+    const html = receiptHtml(sample, visa);
+    for (const piece of ["FERRO AUTOPAY", "PAID &amp; CONFIRMED", "Parking receipt", "AB12 CDE", "£11.75",
+      "Visa ending 4242", "WM-5528173", "FP-20261201-0042", "mailto:confirmed@ferromaps.com", `cid:${RECEIPT_LOGO_CID}`]) {
+      assert.ok(html.includes(piece), piece);
+    }
+  });
+
+  it("uses the Ferro colours and email-safe markup", () => {
+    const html = receiptHtml(sample, visa);
+    for (const colour of [RECEIPT_COLORS.page, RECEIPT_COLORS.card, RECEIPT_COLORS.gold]) {
+      assert.ok(html.includes(colour), colour);
+    }
+    assert.equal(RECEIPT_COLORS.page, "#0E9BF7");
+    assert.equal(RECEIPT_COLORS.card, "#0B1B33");
+    assert.equal(RECEIPT_COLORS.gold, "#D4AF37");
+    assert.ok(html.includes("role=\"presentation\""));
+    assert.doesNotMatch(html, /display:\s*(flex|grid)|<script|<link|<svg|position:\s*absolute/i);
+    assert.doesNotMatch(html, /src="https?:/, "no remote images: the logo is inline");
+  });
+
+  it("never shows a payment id, a payout or the operator's payment link", () => {
+    const receipt = receiptFromJob(job(), "parking");
+    const html = receiptHtml(receipt, visa);
+    const text = receiptText(receipt, visa);
+    for (const body of [html, text, JSON.stringify(receipt)]) {
+      assert.doesNotMatch(body, /pi_|ch_|po_|acct_|tr_|secret|operator\.example|monzo/i);
+    }
+  });
+
+  it("escapes place names from the sheets", () => {
+    const html = receiptHtml({...sample, location: "<script>alert(1)</script> & Co"}, null);
+    assert.ok(html.includes("&lt;script&gt;alert(1)&lt;/script&gt; &amp; Co"));
+    assert.doesNotMatch(html, /<script>/);
+  });
+
+  it("builds the parking receipt from the job", () => {
+    const r = receiptFromJob(job(), "parking");
+    assert.equal(r.location, "Bay 4412, Wardour St, Westminster W1");
+    assert.equal(r.startMs, at("2026-12-01T13:30:00Z"));
+    assert.equal(r.chargePence, 980);
+    assert.equal(r.processingPence, 35);
+    assert.equal(r.ferroFeePence, 160);
+    assert.equal(r.totalPence, 1175);
+    assert.match(r.orderRef, /^FP-20261201-\d{4}$/);
+    assert.equal(r.orderRef, ferroOrderRef("pi_3SecretStripeId", at("2026-12-01T13:31:00Z")), "the same every time");
+  });
+
+  it("shows what the operator actually charged when part was refunded", () => {
+    const r = receiptFromJob(job({authorityChargedPence: 900, refundedPence: 80}), "parking");
+    assert.equal(r.chargePence, 900);
+    assert.equal(r.totalPence, 1095);
+  });
+
+  it("a flat-priced stay shows its date, not times", () => {
+    const text = receiptText(receiptFromJob(job({durationMinutes: null, stayEndsAtMs: null}), "parking"));
+    assert.ok(text.includes("Date: Tue 1 Dec 2026"));
+    assert.ok(text.includes("Your parking is paid, so no fine to worry about."));
+    assert.ok(!text.includes("Parked:"));
+    assert.ok(!text.includes("Paid with:"), "no card line without a card");
+  });
+
+  it("words the Congestion Charge and airport receipts for what they are", () => {
+    const cc = receiptFromJob(job({chargeType: "congestion", zone: "London Congestion Charge", operator: "congestion",
+      address: null, authorityPence: 1800, driverAmountPence: 1987, feePence: 187, stripeChargePence: 27,
+      durationMinutes: null, stayEndsAtMs: null, occurredOn: "2026-12-02"}), "congestion");
+    assert.equal(receiptSubject(cc), "Ferro Autopay – Congestion Charge receipt");
+    const ccText = receiptText(cc);
+    assert.ok(ccText.includes("Your Congestion Charge for Wed 2 Dec 2026 is paid, so no penalty to worry about."));
+    assert.ok(ccText.includes("Zone: London Congestion Charge"));
+    assert.ok(ccText.includes("Operator: Transport for London"));
+    assert.ok(ccText.includes("Congestion Charge: £18.00"));
+    assert.ok(ccText.includes("Total paid: £19.87"));
+
+    const air = receiptFromJob(job({chargeType: "airport", zone: "Gatwick North Terminal Forecourt", operator: "airport",
+      durationMinutes: 12, stayEndsAtMs: null, occurredOn: "2026-12-02"}), "airport");
+    const airText = receiptText(air);
+    assert.equal(receiptSubject(air), "Ferro Autopay – Airport drop-off receipt");
+    assert.ok(airText.includes("Location: Gatwick North Terminal Forecourt"));
+    assert.ok(airText.includes("Visit: Wed 2 Dec 2026 (12 min)"));
+    assert.ok(!airText.includes("Operator:"), "the charge type is not an operator name");
+    assert.equal(receiptKind("pcn"), null, "other charges keep the plain email");
+  });
+
+  it("reads London time in winter and summer", () => {
+    const summer = receiptText({...sample, paidAtMs: at("2026-07-01T12:31:00Z"), startMs: at("2026-07-01T12:30:00Z"),
+      endMs: at("2026-07-01T14:30:00Z"), day: "2026-07-01"});
+    assert.ok(summer.includes("Paid at: 13:31 UK · 1 Jul 2026"));
+    assert.ok(summer.includes("Parked: 13:30 – 15:30 (2 hrs)"));
+  });
+
+  it("formats plates, stays and cards for the driver", () => {
+    assert.equal(displayPlate("AB12CDE"), "AB12 CDE");
+    assert.equal(displayPlate("K123ABC"), "K123ABC");
+    assert.equal(receiptDuration(120), "2 hrs");
+    assert.equal(receiptDuration(60), "1 hr");
+    assert.equal(receiptDuration(90), "1 hr 30 min");
+    assert.equal(receiptDuration(30), "30 min");
+    assert.equal(cardLine({brand: "mastercard", last4: "4444"}), "Mastercard ending 4444");
+    assert.equal(cardLine({brand: "weird", last4: "1234"}), "Card ending 1234");
+    assert.equal(cardLine({brand: "visa", last4: "4242424242424242"}), null, "never more than four digits");
+    assert.equal(cardLine(null), null);
+  });
+
+  it("reads a receipt back from the outbox and refuses a broken one", () => {
+    assert.deepEqual(receiptFromDoc(JSON.parse(JSON.stringify(sample))), sample);
+    assert.equal(receiptFromDoc({...sample, kind: "pcn"}), null);
+    assert.equal(receiptFromDoc({...sample, totalPence: "11.75"}), null);
+    assert.equal(receiptFromDoc(null), null);
+  });
+
+  it("goes to the driver with the payments inbox copied privately and the logo inline", () => {
+    const m = receiptMessage(sample, "ada@example.com", visa);
+    assert.deepEqual(m.to, ["ada@example.com"]);
+    assert.deepEqual(m.bcc, [PAYMENTS_EMAIL]);
+    assert.equal(m.subject, "Ferro Autopay – Parking receipt");
+    assert.ok(m.text.includes("Total paid: £11.75"));
+    assert.equal(m.inline?.[0]?.cid, RECEIPT_LOGO_CID);
+    assert.ok((m.inline?.[0]?.contentBase64.length ?? 0) > 1000);
+    const noDriver = receiptMessage(sample, null, null);
+    assert.deepEqual(noDriver.to, [PAYMENTS_EMAIL]);
+    assert.equal(noDriver.bcc, undefined);
+
+    const sg = sendgridMessage(m);
+    assert.equal(sg.from.email, "admin@ferromaps.com");
+    assert.deepEqual(sg.bcc, [PAYMENTS_EMAIL]);
+    assert.equal(sg.attachments?.[0]?.disposition, "inline");
+    assert.equal(sg.attachments?.[0]?.contentId, RECEIPT_LOGO_CID);
+  });
+});
