@@ -48,7 +48,15 @@ export const SUMMARY_FIELDS = [
   "geohash4",
   "expireAt",
   "updatedAt",
+  "name",
+  "venue",
+  "address",
+  "description",
 ] as const;
+
+/* The words the Plan row shows. The pin already shows the same words on the map. */
+const NAME_FIELDS = ["name", "venue", "address", "description"] as const;
+const MAX_TEXT = 160;
 
 export interface SummaryWriter {
   set(ref: DocumentReference, data: Record<string, unknown>): unknown;
@@ -126,9 +134,54 @@ export function wholePercent(value: unknown): number | null {
   return value;
 }
 
+/* The first non-blank text, on one line and cut to MAX_TEXT. */
+function firstText(...values: unknown[]): string | null {
+  for (const value of values) {
+    if (typeof value !== "string") continue;
+    const text = value.replace(/\s+/g, " ").trim();
+    if (text) return text.slice(0, MAX_TEXT);
+  }
+  return null;
+}
+
+/* Text the price guard accepts. A name like "Bolt Arena" is left out, not the whole summary. */
+function priceSafe(text: string | null): string | null {
+  if (!text) return null;
+  try {
+    assertNoPrices(text);
+    return text;
+  } catch {
+    return null;
+  }
+}
+
 /*
- * The public document. No name, venue, place, coordinates, hotspot id,
- * event start, or strength band. confidence is the whole-number percent
+ * The event name, venue, address and description, read the way the app names a map pin
+ * (PlannerPinIdentity.read). Summaries carried none of these while the Plan was a paid
+ * feature; with every feature open (4 Dec 2026), two events in one cell with the same
+ * window left both Plan rows blank.
+ */
+export function plannerSummaryNames(pin: Record<string, unknown>): Partial<Record<typeof NAME_FIELDS[number], string>> {
+  const events = asRecord(pin.events);
+  const picked = {
+    name: firstText(pin.name, pin.title, pin.eventTitle, pin.event_title, events?.name, events?.title,
+      events?.event_title),
+    venue: firstText(pin.venue, pin.venueName, pin.locationName, pin.location_name, events?.venue_name,
+      events?.location_name),
+    address: firstText(pin.address, pin.place, events?.address, events?.arrival_address, events?.departure_address),
+    description: firstText(pin.description),
+  };
+  const out: Partial<Record<typeof NAME_FIELDS[number], string>> = {};
+  for (const key of NAME_FIELDS) {
+    const text = priceSafe(picked[key]);
+    if (text) out[key] = text;
+  }
+  return out;
+}
+
+/*
+ * The public document. The event's name, venue, address and description when the pin has
+ * them; no coordinates, hotspot id, event start, or strength band. confidence is the whole-number percent
  * when the forecast has one (a fraction such as 0.72 is stored as 72). expireAt is the end of the UK day of the event
  * start, or of windowStart when the pin has no event start, and never earlier
  * than windowEnd.
@@ -156,6 +209,7 @@ export function buildPlannerSummary(pin: Record<string, unknown>): Record<string
   };
   const confidence = percentFromConfidence(forecast.confidencePercent);
   if (confidence != null) data.confidence = confidence;
+  Object.assign(data, plannerSummaryNames(pin));
   for (const key of Object.keys(data)) {
     if (!SUMMARY_FIELDS.includes(key as typeof SUMMARY_FIELDS[number])) throw new Error("summary-field");
   }

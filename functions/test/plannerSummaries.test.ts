@@ -13,12 +13,11 @@ import {
   planPlannerSummary,
   planPlannerWindows,
   plannerSummariesEnabled,
+  plannerSummaryNames,
   type ExistingSummaryKey,
 } from "../src/surge/plannerSummaries";
 
 const FORBIDDEN = [
-  "name",
-  "venue",
   "place",
   "location",
   "lat",
@@ -67,7 +66,7 @@ describe("planner summary document", () => {
     assert.equal(endOfLondonDayMs(Date.parse("2026-07-15T23:30:00.000Z")), Date.parse("2026-07-16T23:00:00.000Z"));
   });
 
-  it("stores the window, the percent, and a precision-4 geohash, and nothing that names the venue", () => {
+  it("stores the window, the percent, a precision-4 geohash, and the event's name and venue", () => {
     const data = buildPlannerSummary(pin());
     if (!data) throw new Error("expected a summary");
     assert.equal((data.windowStart as Timestamp).toMillis(), Date.parse("2026-07-15T16:00:00.000Z"));
@@ -77,13 +76,32 @@ describe("planner summary document", () => {
     assert.equal(String(data.geohash4).length, 4);
     assert.equal((data.expireAt as Timestamp).toMillis(), Date.parse("2026-07-15T23:00:00.000Z"));
     for (const key of FORBIDDEN) assert.equal(Object.prototype.hasOwnProperty.call(data, key), false, key);
-    assert.equal(JSON.stringify(data).includes("The O2"), false);
+    // Nafiu, 4 Dec 2026: two London concerts with the same window left both Plan rows blank.
+    assert.equal(data.name, "Home Side v -");
+    assert.equal(data.venue, "The O2");
     const fraction = buildPlannerSummary(pin({forecast: {...pin().forecast as object, confidencePercent: 0.72}}));
     assert.equal(fraction?.confidence, 72);
     const unusable = buildPlannerSummary(pin({forecast: {...pin().forecast as object, confidencePercent: 72.4}}));
     assert.equal(Object.prototype.hasOwnProperty.call(unusable ?? {}, "confidence"), false);
     assert.equal(JSON.stringify(data).includes("high"), false);
     assert.equal(JSON.stringify(data).includes("medium"), false);
+  });
+
+  it("names the row the way the app names a map pin, and leaves out text the price guard refuses", () => {
+    const sheet = plannerSummaryNames({name: "  Placebo   (30th Anniversary) ",
+      description: "Concert at OVO Arena Wembley, London"});
+    assert.deepEqual(sheet, {name: "Placebo (30th Anniversary)", description: "Concert at OVO Arena Wembley, London"});
+    const feed = plannerSummaryNames({events: {title: "Arrivals", venue_name: "Heathrow T5",
+      arrival_address: "Heathrow Airport, Hounslow TW6"}});
+    assert.deepEqual(feed, {name: "Arrivals", venue: "Heathrow T5", address: "Heathrow Airport, Hounslow TW6"});
+    assert.deepEqual(plannerSummaryNames({name: "", title: "Fallback title"}), {name: "Fallback title"});
+    // The whole summary is still written: only the refused words are left out.
+    const guarded = buildPlannerSummary(pin({name: "Bolt Arena night", description: "Tickets £20"}));
+    assert.equal(guarded?.name, undefined);
+    assert.equal(guarded?.description, undefined);
+    assert.equal(guarded?.venue, "The O2");
+    assert.equal(String(plannerSummaryNames({name: "x".repeat(400)}).name).length, 160);
+    assert.deepEqual(plannerSummaryNames({}), {});
   });
 
   it("uses a new opaque id per window and keeps the id when the same window is written again", () => {

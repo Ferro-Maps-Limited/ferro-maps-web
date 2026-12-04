@@ -29,7 +29,7 @@ import {clearDb, testDb} from "./support";
 const db = testDb("demo-ferromaps-stadium-surge");
 const ON = {summariesEnabled: true} as const;
 const FORBIDDEN = [
-  "name", "venue", "place", "location", "lat", "lng", "latitude", "longitude",
+  "place", "location", "lat", "lng", "latitude", "longitude",
   "geohash", "geohash5", "hotspotId", "strength", "hasForecast", "confidencePercent", "startAt",
 ];
 
@@ -129,6 +129,8 @@ describe("hotspot_forecast_summaries", () => {
     assert.notEqual(summary.get("expireAt").toMillis(), pin.get("removeBy").toMillis());
     assert.equal(summary.get("geohash4").length, 4);
     for (const key of FORBIDDEN) assert.equal(summary.get(key), undefined, key);
+    // The Plan row's name is the pin's own (4 Dec 2026), never its id.
+    assert.equal(summary.get("name"), pin.get("name"));
     assert.equal(JSON.stringify(summary.data()).includes(docId), false);
     assert.equal(pin.get("forecast").strength, record.forecast.state === "available" ? record.forecast.strength : undefined);
 
@@ -196,7 +198,8 @@ describe("hotspot_forecast_summaries", () => {
     assert.equal(stored.expireAt.toMillis(), Date.parse("2026-07-15T23:00:00.000Z"));
     assert.equal(stored.geohash4.length, 4);
     for (const key of FORBIDDEN) assert.equal(stored[key], undefined, key);
-    assert.equal(JSON.stringify(stored).includes("Hall"), false);
+    assert.equal(stored.name, "Hall v -");
+    assert.equal(stored.venue, "The Hall");
     assert.equal(JSON.stringify(stored).includes("high"), false);
     const pin = await db.collection(HOTSPOTS_COLLECTION).doc(id).get();
     assert.equal(pin.get("forecast").strength, "high");
