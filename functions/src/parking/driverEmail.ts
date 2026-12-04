@@ -1,7 +1,15 @@
 import {DocumentReference, FieldValue, Firestore, Timestamp} from "firebase-admin/firestore";
 import {AUTHORITY_PAYMENTS, isPaymentIntentId} from "./contract";
 import {noticeInput} from "./authorityJobs";
-import {fulfilledNotice, paidNotice, readNotices, refundedNotice, writeMissingNotices, type Notice} from "./notices";
+import {
+  fulfilledNotice,
+  paidNotice,
+  readNotices,
+  refundedNotice,
+  refundReasonFor,
+  writeMissingNotices,
+  type Notice,
+} from "./notices";
 
 /* A second press within this long is refused, so a double click sends one email. */
 export const DRIVER_EMAIL_GAP_MS = 60_000;
@@ -9,9 +17,9 @@ export const DRIVER_EMAIL_GAP_MS = 60_000;
 /*
  * The email the desk's Email driver button sends: where the order is now.
  * Waiting or open: we have the payment and are paying the operator. Paid: the
- * operator payment is done, with its reference. Refunded: the refund. Parking,
- * Congestion Charge and airport orders get the Ferro Autopay receipt card for
- * the first two. Each press is its own outbox doc, so the email can be sent again.
+ * operator payment is done, with its reference. Refunded: the refund and why.
+ * Parking, Congestion Charge and airport orders get the Ferro Autopay receipt
+ * card for all three. Each press is its own outbox doc, so the email can be sent again.
  */
 export function deskEmailNotice(
   paymentIntentId: string,
@@ -31,7 +39,7 @@ export function deskEmailNotice(
   case "failed":
   case "already_paid":
   case "expired":
-    notice = refundedNotice(input, false);
+    notice = refundedNotice(input, refundReasonFor(job.status));
     break;
   default:
     return null;

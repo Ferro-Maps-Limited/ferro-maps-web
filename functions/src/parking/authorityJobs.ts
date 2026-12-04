@@ -38,6 +38,7 @@ import {
   paymentPushNotice,
   readNotices,
   refundedNotice,
+  refundReasonFor,
   writeMissingNotices,
   type JobNoticeInput,
   type Notice,
@@ -400,12 +401,12 @@ export async function applyJobOutcome(
       const fulfilledPush = paymentPushFor("fulfilled", paymentIntentId, pay, charged);
       if (fulfilledPush) notices.push(fulfilledPush);
       if (partial) {
-        notices.push(refundedNotice(input, true));
+        notices.push(refundedNotice(input, "charged_less"));
         const partialPush = paymentPushFor("partial_refund", paymentIntentId, pay, authorityPence - charged);
         if (partialPush) notices.push(partialPush);
       }
     } else {
-      notices.push(refundedNotice(input, false));
+      notices.push(refundedNotice(input, refundReasonFor(outcome.jobOutcome)));
       notices.push(failureSlack(input, outcome.jobOutcome.replace(/_/g, " ")));
       const refundedPush = paymentPushFor("refunded", paymentIntentId, pay, pay.get("amount"));
       if (refundedPush) notices.push(refundedPush);
@@ -467,7 +468,7 @@ async function syncExternalRefund(db: Firestore, paymentIntentId: string, nowMs:
     return;
   }
   const input = noticeInput(paymentIntentId, job.data() ?? {});
-  const notice = refundedNotice(input, false);
+  const notice = refundedNotice(input, "other");
   const pay = await db.collection(PAYMENTS).doc(paymentIntentId).get();
   const notices: Notice[] = [notice];
   if (pay.exists) {

@@ -1890,13 +1890,15 @@ describe("what the driver pays on top of the charge", () => {
       /Driver paid: £6\.17 \(includes £1\.60 Ferro fee and £0\.07 Stripe charge\)/);
     const driver = paidNotice(input).text;
     assert.match(driver, /Payment processing: £0\.07\nFerro fee: £1\.60\nTotal paid: £6\.17/);
-    assert.match(refundedNotice(input, false).text,
+    // A parking refund is the receipt card (receiptEmail.test.ts); other charges keep the plain note.
+    const pcn = {...input, chargeType: "pcn"};
+    assert.match(refundedNotice(pcn, "not_paid").text,
       /We've refunded £6\.17, including the Ferro fee and Stripe charge\./);
-    assert.match(refundedNotice({...input, refundedPence: 100}, true).text,
+    assert.match(refundedNotice({...pcn, refundedPence: 100}, "charged_less").text,
       /We've refunded £1\.00\. The Ferro fee and Stripe charge stay on the amount the authority actually charged\./);
     const older = {...input, driverAmountPence: 610, feePence: 160, stripeChargePence: 0};
     assert.match(jobOpenedNotice(older).text, /Driver paid: £6\.10 \(includes £1\.60 Ferro fee\)/);
     assert.doesNotMatch(paidNotice(older).text, /Payment processing/);
-    assert.match(refundedNotice(older, false).text, /including the Ferro fee\./);
+    assert.match(refundedNotice({...older, chargeType: "pcn"}, "not_paid").text, /including the Ferro fee\./);
   });
 });

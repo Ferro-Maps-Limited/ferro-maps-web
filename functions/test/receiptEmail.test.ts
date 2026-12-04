@@ -18,9 +18,11 @@ import {
   receiptFromDoc,
   receiptFromJob,
   receiptMessage,
+  refundedNotice,
   PAYMENTS_EMAIL,
   type JobNoticeInput,
 } from "../src/parking/notices";
+import {deskEmailNotice} from "../src/parking/driverEmail";
 import {sendgridMessage} from "../src/parking/onPaymentNotificationCreated";
 import {Mail} from "@sendgrid/helpers/classes";
 
@@ -124,6 +126,8 @@ describe("Ferro Autopay receipt", () => {
     assert.ok(contrast(c.receivedBadgeText, c.receivedBadge) >= 4.5, "received badge");
     assert.ok(contrast(c.badgeText, "#FFFFFF") >= 4.5, "paid badge without its fill");
     assert.ok(contrast(c.receivedBadgeText, "#FFFFFF") >= 4.5, "received badge without its fill");
+    assert.ok(contrast(c.refundBadgeText, c.refundBadge) >= 4.5, "refund badge");
+    assert.ok(contrast(c.refundBadgeText, "#FFFFFF") >= 4.5, "refund badge without its fill");
   });
 
   it("uses the Ferro colours and email-safe markup", () => {
@@ -254,6 +258,110 @@ describe("Ferro Autopay receipt", () => {
     assert.ok(paidNotice(job({operator: null})).text.includes("we're paying the car park now."));
   });
 
+  it("sends a full refund as the card, says why, and asks the driver to pay the operator", () => {
+    // Nafiu, 4 Dec 2026: refunds in the receipt's style, without the desk's lines.
+    const notice = refundedNotice(job({tariffBand: "Up to 2 hours", authorityReference: null}), "not_paid");
+    assert.equal(notice.id, "pi_3SecretStripeId:refunded");
+    assert.equal(notice.event, "refunded");
+    assert.equal(notice.subject, "Ferro Autopay – Parking payment refunded");
+    const r = notice.receipt as ReceiptData;
+    assert.equal(r.stage, "refunded");
+    assert.equal(r.refundReason, "not_paid");
+    assert.equal(r.refundPence, 1175, "all of it, fees included");
+    const text = receiptText(r, visa);
+    assert.deepEqual(text.split("\n"), [
+      "Ferro Autopay – Parking payment refunded",
+      "REFUNDED",
+      "",
+      "We couldn't pay your parking at Westminster City Council on Tue 1 Dec 2026, so we've refunded you " +
+        "in full, fees included. If you're still parked, please pay the car park yourself, so you don't get a fine.",
+      "",
+      "Vehicle: AB12 CDE",
+      "Location: Bay 4412, Wardour St, Westminster W1",
+      "Operator: Westminster City Council",
+      "Parked: 13:30 – 15:30 (2 hrs)",
+      "Paid at: 13:31 UK · 1 Dec 2026",
+      "You paid: £11.75",
+      "Refunded: £11.75",
+      "Refunded to: Visa ending 4242",
+      "Ferro order: FP-20261201-9993",
+      "",
+      "Questions? admin@ferromaps.com",
+    ]);
+    const html = receiptHtml(r, visa);
+    for (const piece of ["REFUNDED", "Parking refund", "Refunded to", "Visa ending 4242", RECEIPT_COLORS.refundBadge]) {
+      assert.ok(html.includes(piece), piece);
+    }
+    assert.ok(!html.includes("&#10003;"), "no tick on a refund");
+    // The desk's lines (operator link, payment id, band, authority amount) never reach the driver.
+    for (const body of [notice.subject ?? "", notice.text, html, text, JSON.stringify(r)]) {
+      assert.doesNotMatch(body, /pi_|operator\.example|secret-path|Up to 2 hours|Authority amount|Band/);
+    }
+  });
+
+  it("words each refund for why it went back", () => {
+    const cc = refundedNotice(job({chargeType: "congestion", zone: "London Congestion Charge",
+      occurredOn: "2026-12-02", operator: "congestion"}), "already_paid");
+    assert.equal(cc.subject, "Ferro Autopay – Congestion Charge payment refunded");
+    assert.ok(cc.text.includes("Your Congestion Charge for Wed 2 Dec 2026 was already paid, so we've refunded you " +
+      "in full, fees included. There's nothing more to do."));
+    const ccLate = refundedNotice(job({chargeType: "congestion", occurredOn: "2026-12-02"}), "not_paid");
+    assert.ok(ccLate.text.includes("We couldn't pay your Congestion Charge for Wed 2 Dec 2026, so we've refunded you " +
+      "in full, fees included. Please pay TfL yourself as soon as you can, so you don't get a penalty."));
+    const air = refundedNotice(job({chargeType: "airport", zone: "Gatwick North", operator: "airport",
+      occurredOn: "2026-12-02"}), "not_paid");
+    assert.equal(air.subject, "Ferro Autopay – Airport drop-off payment refunded");
+    assert.ok(air.text.includes("Please pay the airport yourself as soon as you can, so you don't get a penalty."));
+    const stripe = refundedNotice(job(), "other");
+    assert.ok(stripe.text.includes("Your payment has been refunded in full, fees included."));
+    assert.ok(refundedNotice(job({operator: null}), "already_paid").text
+      .includes("Your parking on Tue 1 Dec 2026 was already paid"));
+  });
+
+  it("sends a part refund as the card when the operator charged less", () => {
+    const notice = refundedNotice(job({authorityChargedPence: 900, refundedPence: 80}), "charged_less");
+    assert.equal(notice.id, "pi_3SecretStripeId:partial_refund");
+    assert.equal(notice.subject, "Ferro Autopay – Part of your parking payment refunded");
+    const r = notice.receipt as ReceiptData;
+    assert.equal(r.stage, "part_refunded");
+    const lines = receiptText(r, visa).split("\n");
+    assert.equal(lines[1], "PART REFUNDED");
+    assert.equal(lines[3], "Westminster City Council charged less than the price you paid, so we've refunded " +
+      "the difference. The Ferro fee and payment processing stay the same.");
+    assert.deepEqual(lines.slice(10, 15), [
+      "You paid: £11.75",
+      "Refunded: £0.80",
+      "Refunded to: Visa ending 4242",
+      "Operator reference: WM-5528173",
+      "Ferro order: FP-20261201-9993",
+    ]);
+    assert.ok(receiptHtml(r, visa).includes("Part of your parking payment refunded") === false, "the card title is short");
+    assert.ok(receiptHtml(r, visa).includes("Parking refund"));
+    // Without a recorded amount, the difference between the price and what the operator charged.
+    assert.equal(refundedNotice(job({authorityChargedPence: 900}), "charged_less").receipt?.refundPence, 80);
+    const older = refundedNotice(job({stripeChargePence: 0, feePence: 160, driverAmountPence: 1140,
+      authorityChargedPence: 900, operator: null}), "charged_less");
+    assert.ok(older.text.includes("The car park charged less than the price you paid, so we've refunded the " +
+      "difference. The Ferro fee stays the same."));
+  });
+
+  it("keeps the plain note for charges without a receipt", () => {
+    const pcn = refundedNotice(job({chargeType: "pcn"}), "not_paid");
+    assert.equal(pcn.receipt, undefined);
+    assert.equal(pcn.subject, "Your Ferro Maps payment was refunded");
+  });
+
+  it("sends the refund card again from the desk's Email driver button, with why", () => {
+    const data = {...job(), status: "already_paid", createdAt: undefined};
+    const notice = deskEmailNotice("pi_3SecretStripeId", "req1", data as unknown as Record<string, unknown>);
+    assert.equal(notice?.id, "pi_3SecretStripeId:desk:req1");
+    assert.equal(notice?.event, "desk_refunded");
+    assert.equal(notice?.receipt?.stage, "refunded");
+    assert.equal(notice?.receipt?.refundReason, "already_paid");
+    const failed = deskEmailNotice("pi_3SecretStripeId", "req2", {...data, status: "expired"});
+    assert.equal(failed?.receipt?.refundReason, "not_paid");
+  });
+
   it("reads a receipt back from the outbox and refuses a broken one", () => {
     assert.deepEqual(receiptFromDoc(JSON.parse(JSON.stringify(sample))), sample);
     const received = {...sample, stage: "received" as const};
@@ -261,6 +369,12 @@ describe("Ferro Autopay receipt", () => {
     const older = JSON.parse(JSON.stringify(sample)) as Record<string, unknown>;
     delete older.stage;
     assert.equal(receiptFromDoc(older)?.stage, "confirmed", "receipts written before 3 Dec");
+    const refund = refundedNotice(job(), "not_paid").receipt as ReceiptData;
+    assert.deepEqual(receiptFromDoc(JSON.parse(JSON.stringify(refund))), refund);
+    const part = refundedNotice(job({authorityChargedPence: 900}), "charged_less").receipt as ReceiptData;
+    assert.deepEqual(receiptFromDoc(JSON.parse(JSON.stringify(part))), part);
+    assert.equal(receiptFromDoc({...refund, refundPence: undefined}), null, "a refund needs its amount");
+    assert.equal(receiptFromDoc({...refund, refundReason: "made up"})?.refundReason, "other");
     assert.equal(receiptFromDoc({...sample, kind: "pcn"}), null);
     assert.equal(receiptFromDoc({...sample, totalPence: "11.75"}), null);
     assert.equal(receiptFromDoc(null), null);

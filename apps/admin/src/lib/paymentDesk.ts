@@ -197,7 +197,7 @@ const RECEIPT_CHARGES = ['parking', 'congestion', 'airport']
 /*
  * Email driver on a parking, Congestion Charge or airport order sends the Ferro Autopay receipt
  * (3 Dec 2026): marked PAYMENT RECEIVED while the order waits, PAID & CONFIRMED once it's paid.
- * Refunded orders and other charges get the plain note of where the order is.
+ * Refunded orders get the refund card with why (4 Dec 2026); other charges get the plain note.
  */
 export function emailsReceipt(order: Order): boolean {
   const stage = order.status === 'open' || order.status === 'queued' || order.status === 'fulfilled'
