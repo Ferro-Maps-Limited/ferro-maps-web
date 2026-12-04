@@ -102,14 +102,38 @@ describe("Ferro Autopay receipt", () => {
     }
   });
 
+  it("keeps every word readable on the white card, even where a mail app drops colours", () => {
+    // Nafiu, 4 Dec 2026: the paid receipt showed a white card with its white text invisible.
+    const luminance = (hex: string) => {
+      const [r, g, b] = [1, 3, 5].map((i) => {
+        const v = parseInt(hex.slice(i, i + 2), 16) / 255;
+        return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const contrast = (a: string, b: string) => {
+      const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+      return (hi + 0.05) / (lo + 0.05);
+    };
+    const c = RECEIPT_COLORS;
+    for (const [name, text] of Object.entries({gold: c.gold, label: c.label, value: c.value,
+      strong: c.strong, subtle: c.subtle, footer: c.footer})) {
+      assert.ok(contrast(text, "#FFFFFF") >= 4.5, `${name} on white`);
+    }
+    assert.ok(contrast(c.badgeText, c.badge) >= 4.5, "paid badge");
+    assert.ok(contrast(c.receivedBadgeText, c.receivedBadge) >= 4.5, "received badge");
+    assert.ok(contrast(c.badgeText, "#FFFFFF") >= 4.5, "paid badge without its fill");
+    assert.ok(contrast(c.receivedBadgeText, "#FFFFFF") >= 4.5, "received badge without its fill");
+  });
+
   it("uses the Ferro colours and email-safe markup", () => {
     const html = receiptHtml(sample, visa);
     for (const colour of [RECEIPT_COLORS.page, RECEIPT_COLORS.card, RECEIPT_COLORS.gold]) {
       assert.ok(html.includes(colour), colour);
     }
     assert.equal(RECEIPT_COLORS.page, "#0E9BF7");
-    assert.equal(RECEIPT_COLORS.card, "#0B1B33");
-    assert.equal(RECEIPT_COLORS.gold, "#D4AF37");
+    assert.equal(RECEIPT_COLORS.card, "#FFFFFF");
+    assert.equal(RECEIPT_COLORS.gold, "#8A6A12");
     assert.ok(html.includes("role=\"presentation\""));
     assert.doesNotMatch(html, /display:\s*(flex|grid)|<script|<link|<svg|position:\s*absolute/i);
     assert.doesNotMatch(html, /src="https?:/, "no remote images: the logo is inline");
