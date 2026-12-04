@@ -361,6 +361,8 @@ export async function applyJobOutcome(
           paymentIntentId,
         });
       }
+      // Paid in full at the operator: nothing goes back, so the receipt's total is all the driver paid.
+      refundedPence = 0;
       const diff = authorityPence - charged;
       if (diff > 0 && !releaseSnap.exists) {
         entries.push({
