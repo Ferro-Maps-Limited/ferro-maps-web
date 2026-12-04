@@ -245,6 +245,12 @@ describe("authority payments", () => {
     assert.equal((await db.collection("authorityPayments").doc("pi_job1").get()).get("status"), "fulfilled");
     assert.equal((await db.collection("parkingPayments").doc("pi_job1").get()).get("status"), "partially_refunded");
     assert.deepEqual(mocked.refunds, [{amount: 50, key: refundIdempotencyKey("pi_job1")}]);
+    // Charged less: the receipt shows what the operator charged, and the total less the 50 that went back.
+    const receipt = (await db.collection("paymentNotifications").doc("pi_job1:fulfilled").get()).get("receipt");
+    assert.equal(receipt.chargePence, 400);
+    assert.equal(receipt.totalPence, receipt.chargePence + receipt.processingPence + receipt.ferroFeePence);
+    assert.match((await db.collection("paymentNotifications").doc("pi_job1:partial_refund").get()).get("text"),
+      /We've refunded £0\.50\./);
     const state = (await db.doc("funding/state").get()).data();
     assert.equal(state?.balancePence, 99_600);
     assert.equal(state?.reservedPence, 0);
@@ -368,6 +374,10 @@ describe("authority payments", () => {
     assert.equal(outbox?.receipt?.kind, "parking");
     assert.equal(outbox?.receipt?.operatorReference, "RG-200");
     assert.match(outbox?.receipt?.orderRef, /^FP-\d{8}-\d{4}$/);
+    // Paid in full at the operator: nothing is refunded, so the total is everything the driver paid.
+    const r = outbox?.receipt;
+    assert.ok(r.totalPence > 0, `total paid ${r.totalPence}`);
+    assert.equal(r.totalPence, r.chargePence + r.processingPence + r.ferroFeePence);
 
     const sent: EmailMessage[] = [];
     const deps = {
