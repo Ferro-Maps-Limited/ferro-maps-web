@@ -67,6 +67,8 @@ export default function PrivacyPolicy({ embedded = false }: { embedded?: boolean
         <div className="max-w-3xl mx-auto text-center">
           <p className="text-ferro-primary text-sm font-semibold uppercase tracking-widest mb-4">LEGAL</p>
           <h1 className="text-4xl md:text-5xl font-bold text-text-primary mb-4">Privacy Policy</h1>
+          <p className="text-text-tertiary text-base">Version 2.0</p>
+          <p className="text-text-tertiary text-base">Effective date: 4 December 2026</p>
           <p className="text-text-tertiary text-base mb-10">Last reviewed: November 2026</p>
           <div className="bg-ferro-tint rounded-xl p-6 text-left">
             <p className="font-semibold text-text-primary mb-2">In plain English</p>
@@ -122,7 +124,7 @@ export default function PrivacyPolicy({ embedded = false }: { embedded?: boolean
                   ['Company number', '17197682'],
                   ['Registered office', 'Icon Tower, North Acton, London W3 6FD'],
                   ['ICO registration number', 'ZC147391'],
-                  ['Data protection queries', 'privacy@ferromaps.co.uk'],
+                  ['Data protection queries', 'nafiu.a@ferromaps.com'],
                 ]}
               />
               <p className="text-text-secondary leading-relaxed">
@@ -201,6 +203,11 @@ export default function PrivacyPolicy({ embedded = false }: { embedded?: boolean
                     'Support messages',
                     'Any information you share when contacting us for help',
                     'When you contact us',
+                  ],
+                  [
+                    'Vehicle number plate',
+                    'The registration number you enter for the vehicle',
+                    'When you pay for parking',
                   ],
                 ]}
               />
@@ -357,6 +364,18 @@ export default function PrivacyPolicy({ embedded = false }: { embedded?: boolean
                   [
                     'Process subscription payments (Phase 2)',
                     'Contract performance — fulfilling your subscription purchase',
+                  ],
+                  [
+                    'Process parking payments',
+                    'Contract performance — taking the parking payment you ask us to make',
+                  ],
+                  [
+                    'Check your number plate with the DVLA before you pay for parking',
+                    "Contract performance — so you can confirm the car's make and colour",
+                  ],
+                  [
+                    'Keep parking payment records',
+                    'Legal obligation',
                   ],
                   [
                     'Respond to support requests and feedback',
@@ -709,6 +728,11 @@ export default function PrivacyPolicy({ embedded = false }: { embedded?: boolean
                     'Legal and accounting obligations',
                   ],
                   [
+                    'Parking payment records and receipts',
+                    '6 years',
+                    'Accounting purposes. The vehicle number plate is kept only together with the payment record',
+                  ],
+                  [
                     'Anonymised, aggregated data',
                     'Indefinitely',
                     'Cannot be linked back to you; used for product analytics',
@@ -931,7 +955,7 @@ export default function PrivacyPolicy({ embedded = false }: { embedded?: boolean
               <div className="bg-neutral-50 rounded-xl p-6 text-text-secondary leading-relaxed space-y-1">
                 <p className="font-semibold text-text-primary">Ferro Maps Ltd</p>
                 <p>Data protection contact: Nafiu Amosa, Lead Developer</p>
-                <p>Email: nafiu.a@ferromaps.co.uk</p>
+                <p>Email: nafiu.a@ferromaps.com</p>
                 <p>Post: Icon Tower, North Acton, London W3 6FD</p>
               </div>
               <p className="text-text-secondary leading-relaxed mt-4">
