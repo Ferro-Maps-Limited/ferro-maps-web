@@ -4,9 +4,11 @@ import {formatPence} from "./fundingMath";
 
 /*
  * The Ferro Autopay receipt (3 Dec 2026): emailed to the driver once Ferro has paid the operator
- * for a parking stay, a Congestion Charge day or an airport drop-off. Ferro blue page, navy card,
- * white text and gold accents, built from tables with inline styles so Gmail, Apple Mail and
- * Outlook draw it the same. Driver-facing only: it never carries a Stripe, payout or bank id.
+ * for a parking stay, a Congestion Charge day or an airport drop-off. Ferro blue page, white card,
+ * navy text and dark gold accents, built from tables with inline styles so Gmail, Apple Mail and
+ * Outlook draw it the same. The card was navy with white text until 4 Dec 2026, but some mail
+ * apps drop the card colour and the text vanished on white, so every text colour now reads on white.
+ * Driver-facing only: it never carries a Stripe, payout or bank id.
  * The same card goes out when the driver pays, marked PAYMENT RECEIVED until the operator is paid.
  */
 
@@ -15,19 +17,19 @@ export const RECEIPT_LOGO_CID = "ferro-logo";
 
 export const RECEIPT_COLORS = {
   page: "#0E9BF7",
-  card: "#0B1B33",
-  cardEdge: "#22324D",
-  rule: "#22324D",
-  gold: "#D4AF37",
-  label: "#CBD5E1",
-  value: "#F1F5F9",
-  strong: "#FFFFFF",
-  subtle: "#C3CCD9",
-  footer: "#8B96A8",
-  badge: "#173A2B",
-  badgeText: "#6BDB97",
-  receivedBadge: "#3A3117",
-  receivedBadgeText: "#E8C65A",
+  card: "#FFFFFF",
+  cardEdge: "#D7DEE8",
+  rule: "#E2E8F0",
+  gold: "#8A6A12",
+  label: "#475569",
+  value: "#0B1B33",
+  strong: "#0B1B33",
+  subtle: "#334155",
+  footer: "#64748B",
+  badge: "#E3F4EA",
+  badgeText: "#13693A",
+  receivedBadge: "#FBF1D3",
+  receivedBadgeText: "#7A5600",
 } as const;
 
 export type ReceiptKind = "parking" | "congestion" | "airport";
