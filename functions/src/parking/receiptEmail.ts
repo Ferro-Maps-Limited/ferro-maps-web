@@ -10,6 +10,7 @@ import {formatPence} from "./fundingMath";
  * apps drop the card colour and the text vanished on white, so every text colour now reads on white.
  * Driver-facing only: it never carries a Stripe, payout or bank id.
  * The same card goes out when the driver pays, marked PAYMENT RECEIVED until the operator is paid.
+ * Refunds use it too (4 Dec 2026), marked REFUNDED or PART REFUNDED, with what went back and why.
  */
 
 export const RECEIPT_SUPPORT_EMAIL = "admin@ferromaps.com";
@@ -30,12 +31,20 @@ export const RECEIPT_COLORS = {
   badgeText: "#13693A",
   receivedBadge: "#FBF1D3",
   receivedBadgeText: "#7A5600",
+  refundBadge: "#E0EEFB",
+  refundBadgeText: "#0B4A80",
 } as const;
 
 export type ReceiptKind = "parking" | "congestion" | "airport";
 
-/* received: the driver has paid Ferro and Ferro is paying the operator. confirmed: the operator is paid. */
-export type ReceiptStage = "received" | "confirmed";
+/* received: the driver has paid Ferro and Ferro is paying the operator. confirmed: the operator is paid.
+ * refunded: all of it went back to the driver. part_refunded: the operator charged less, so the
+ * difference went back. */
+export type ReceiptStage = "received" | "confirmed" | "refunded" | "part_refunded";
+
+/* Why the money went back: Ferro couldn't pay the operator, it was already paid, the operator
+ * charged less, or a refund made outside the desk (such as in Stripe). */
+export type RefundReason = "not_paid" | "already_paid" | "charged_less" | "other";
 
 /* What the receipt says. Everything here is safe for the driver to read. */
 export interface ReceiptData {
@@ -57,6 +66,9 @@ export interface ReceiptData {
   totalPence: number;
   operatorReference: string | null;
   orderRef: string;
+  /* Refunds only: what went back to the driver, and why. */
+  refundPence?: number;
+  refundReason?: RefundReason;
 }
 
 /* The card the driver paid with, read from Stripe when the receipt is sent. */
@@ -97,13 +109,44 @@ const RECEIVED_SUBJECTS: Record<ReceiptKind, string> = {
   airport: "Airport drop-off payment received",
 };
 
+const REFUND_TITLES: Record<ReceiptKind, string> = {
+  parking: "Parking refund",
+  congestion: "Congestion Charge refund",
+  airport: "Airport drop-off refund",
+};
+
+const SUBJECTS: Record<ReceiptStage, Record<ReceiptKind, string>> = {
+  received: RECEIVED_SUBJECTS,
+  confirmed: TITLES,
+  refunded: {
+    parking: "Parking payment refunded",
+    congestion: "Congestion Charge payment refunded",
+    airport: "Airport drop-off payment refunded",
+  },
+  part_refunded: {
+    parking: "Part of your parking payment refunded",
+    congestion: "Part of your Congestion Charge payment refunded",
+    airport: "Part of your airport drop-off payment refunded",
+  },
+};
+
 const BADGES: Record<ReceiptStage, string> = {
   received: "PAYMENT RECEIVED",
   confirmed: "PAID & CONFIRMED",
+  refunded: "REFUNDED",
+  part_refunded: "PART REFUNDED",
 };
 
+export function isRefundStage(stage: ReceiptStage): boolean {
+  return stage === "refunded" || stage === "part_refunded";
+}
+
 export function receiptSubject(r: ReceiptData): string {
-  return `Ferro Autopay – ${r.stage === "received" ? RECEIVED_SUBJECTS[r.kind] : TITLES[r.kind]}`;
+  return `Ferro Autopay – ${SUBJECTS[r.stage][r.kind]}`;
+}
+
+function cardTitle(r: ReceiptData): string {
+  return isRefundStage(r.stage) ? REFUND_TITLES[r.kind] : TITLES[r.kind];
 }
 
 function londonParts(ms: number): Record<string, string> {
@@ -196,8 +239,33 @@ function receivedIntro(r: ReceiptData): string {
   return `We've got your payment and we're paying ${paying} now. We'll email you again once it's confirmed.`;
 }
 
+/* Why the money went back, and what the driver should do now. */
+function refundIntro(r: ReceiptData): string {
+  const operator = r.operator ? clean(r.operator) : null;
+  if (r.stage === "part_refunded") {
+    const who = r.kind === "congestion" ? "TfL" : operator ?? (r.kind === "airport" ? "The airport" : "The car park");
+    const fees = r.processingPence > 0 ? "The Ferro fee and payment processing stay" : "The Ferro fee stays";
+    return `${who} charged less than the price you paid, so we've refunded the difference. ${fees} the same.`;
+  }
+  const what = r.kind === "congestion" ? `your Congestion Charge for ${dayLabel(r.day)}` :
+    r.kind === "airport" ? `your drop-off charge for ${dayLabel(r.day)}` :
+      `your parking${operator ? ` at ${operator}` : ""} on ${dayLabel(r.day)}`;
+  if (r.refundReason === "not_paid") {
+    const pay = r.kind === "congestion" ? "Please pay TfL yourself as soon as you can, so you don't get a penalty." :
+      r.kind === "airport" ? "Please pay the airport yourself as soon as you can, so you don't get a penalty." :
+        "If you're still parked, please pay the car park yourself, so you don't get a fine.";
+    return `We couldn't pay ${what}, so we've refunded you in full, fees included. ${pay}`;
+  }
+  if (r.refundReason === "already_paid") {
+    return `${what.charAt(0).toUpperCase()}${what.slice(1)} was already paid, so we've refunded you in full, ` +
+      "fees included. There's nothing more to do.";
+  }
+  return "Your payment has been refunded in full, fees included.";
+}
+
 function intro(r: ReceiptData): string {
   if (r.stage === "received") return receivedIntro(r);
+  if (isRefundStage(r.stage)) return refundIntro(r);
   if (r.kind === "congestion") {
     return `Your Congestion Charge for ${dayLabel(r.day)} is paid, so no penalty to worry about.`;
   }
@@ -233,6 +301,7 @@ function rows(r: ReceiptData, card: ReceiptCard | null | undefined): Row[] {
     out.push({label: r.kind === "parking" ? "Date" : "Day", value: dayLabel(r.day)});
   }
   out.push({label: "Paid at", value: `${clock(r.paidAtMs)} UK · ${date(r.paidAtMs)}`});
+  if (isRefundStage(r.stage)) return [...out, ...refundRows(r, card)];
   out.push({label: CHARGE_LABELS[r.kind], value: formatPence(r.chargePence)});
   if (r.processingPence > 0) out.push({label: "Payment processing", value: formatPence(r.processingPence)});
   out.push({label: "Ferro fee", value: formatPence(r.ferroFeePence)});
@@ -240,6 +309,21 @@ function rows(r: ReceiptData, card: ReceiptCard | null | undefined): Row[] {
   const paidWith = cardLine(card);
   if (paidWith) out.push({label: "Paid with", value: paidWith});
   if (r.operatorReference) out.push({label: "Operator reference", value: clean(r.operatorReference), style: "mono"});
+  out.push({label: "Ferro order", value: r.orderRef, style: "mono"});
+  return out;
+}
+
+/* A refund shows what the driver paid, what went back and to which card. The operator reference
+ * only when the operator was paid (a part refund). */
+function refundRows(r: ReceiptData, card: ReceiptCard | null | undefined): Row[] {
+  const out: Row[] = [];
+  out.push({label: "You paid", value: formatPence(r.totalPence)});
+  out.push({label: "Refunded", value: formatPence(r.refundPence ?? r.totalPence), style: "total", ruleBefore: true});
+  const to = cardLine(card);
+  if (to) out.push({label: "Refunded to", value: to});
+  if (r.stage === "part_refunded" && r.operatorReference) {
+    out.push({label: "Operator reference", value: clean(r.operatorReference), style: "mono"});
+  }
   out.push({label: "Ferro order", value: r.orderRef, style: "mono"});
   return out;
 }
@@ -282,12 +366,13 @@ function rowHtml(row: Row): string {
 /* The HTML part. The logo is the inline image `cid:ferro-logo`, attached by the sender. */
 export function receiptHtml(r: ReceiptData, card?: ReceiptCard | null): string {
   const c = RECEIPT_COLORS;
-  const title = TITLES[r.kind];
+  const title = cardTitle(r);
   const text = intro(r);
+  const refund = isRefundStage(r.stage);
   const received = r.stage === "received";
-  const badge = received ? c.receivedBadge : c.badge;
-  const badgeText = received ? c.receivedBadgeText : c.badgeText;
-  const badgeLabel = `${received ? "" : "&#10003; "}${escapeHtml(BADGES[r.stage])}`;
+  const badge = refund ? c.refundBadge : received ? c.receivedBadge : c.badge;
+  const badgeText = refund ? c.refundBadgeText : received ? c.receivedBadgeText : c.badgeText;
+  const badgeLabel = `${r.stage === "confirmed" ? "&#10003; " : ""}${escapeHtml(BADGES[r.stage])}`;
   return `<!DOCTYPE html>
 <html lang="en">
 <head>

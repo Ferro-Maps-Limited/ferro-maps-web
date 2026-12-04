@@ -6,6 +6,7 @@ import {redactCardNumbers} from "./cardGuard";
 import {formatPence} from "./fundingMath";
 import {
   ferroOrderRef,
+  isRefundStage,
   receiptHtml,
   receiptKind,
   receiptSubject,
@@ -15,6 +16,7 @@ import {
   type ReceiptData,
   type ReceiptKind,
   type ReceiptStage,
+  type RefundReason,
 } from "./receiptEmail";
 import {RECEIPT_LOGO_PNG_BASE64} from "./receiptLogo";
 import {
@@ -225,6 +227,32 @@ export function receiptFromJob(
   };
 }
 
+/* A refund's card: what the driver paid, what went back and why. A part refund is the difference
+ * when the operator charged less; any other refund is the whole payment, fees included. */
+export function refundReceiptFromJob(
+  input: JobNoticeInput,
+  kind: ReceiptKind,
+  reason: RefundReason,
+  nowMs = Date.now(),
+): ReceiptData {
+  const partial = reason === "charged_less";
+  const difference = Math.max(0, input.authorityPence - (input.authorityChargedPence ?? input.authorityPence));
+  return {
+    ...receiptFromJob(input, kind, "confirmed", nowMs),
+    stage: partial ? "part_refunded" : "refunded",
+    totalPence: input.driverAmountPence,
+    refundPence: input.refundedPence ?? (partial ? difference : input.driverAmountPence),
+    refundReason: reason,
+  };
+}
+
+/* Why a closed order's money went back, from the order's status. */
+export function refundReasonFor(status: unknown): RefundReason {
+  if (status === "failed" || status === "expired") return "not_paid";
+  if (status === "already_paid") return "already_paid";
+  return "other";
+}
+
 export function fulfilledNotice(input: JobNoticeInput): Notice {
   // Parking, the Congestion Charge and airport drop-offs get the Ferro Autopay receipt (3 Dec 2026).
   const kind = receiptKind(input.chargeType);
@@ -266,8 +294,19 @@ function feeNames(input: JobNoticeInput): string {
   return hasStripeCharge(input) ? "Ferro fee and Stripe charge" : "Ferro fee";
 }
 
-export function refundedNotice(input: JobNoticeInput, partial: boolean): Notice {
+export function refundedNotice(input: JobNoticeInput, reason: RefundReason): Notice {
+  const partial = reason === "charged_less";
   const event = partial ? "partial_refund" : "refunded";
+  // Parking, the Congestion Charge and airport drop-offs get the receipt card, marked REFUNDED or
+  // PART REFUNDED, with why it went back and none of the desk's lines (4 Dec 2026).
+  const kind = receiptKind(input.chargeType);
+  if (kind) {
+    const receipt = refundReceiptFromJob(input, kind, reason);
+    return {
+      ...email(`${input.paymentIntentId}:${event}`, event, input, receiptSubject(receipt), receiptText(receipt)),
+      receipt,
+    };
+  }
   const amount = formatPence(input.refundedPence ?? input.driverAmountPence);
   return email(
     `${input.paymentIntentId}:${event}`,
@@ -444,10 +483,13 @@ export function receiptFromDoc(raw: unknown): ReceiptData | null {
   }
   const paidAtMs = msOrNull(r.paidAtMs);
   if (paidAtMs === null) return null;
+  // Receipts written before the received stage were all for paid operators.
+  const stage: ReceiptStage = r.stage === "received" || r.stage === "refunded" || r.stage === "part_refunded" ?
+    r.stage : "confirmed";
+  if (isRefundStage(stage) && !isWhole(r.refundPence)) return null;
   return {
     kind,
-    // Receipts written before the received stage were all for paid operators.
-    stage: r.stage === "received" ? "received" : "confirmed",
+    stage,
     plate: textOrNull(r.plate),
     location: r.location,
     operator: textOrNull(r.operator),
@@ -462,7 +504,13 @@ export function receiptFromDoc(raw: unknown): ReceiptData | null {
     totalPence: r.totalPence,
     operatorReference: textOrNull(r.operatorReference),
     orderRef: r.orderRef,
+    ...(isRefundStage(stage) ?
+      {refundPence: r.refundPence as number, refundReason: refundReasonOf(r.refundReason)} : {}),
   };
+}
+
+function refundReasonOf(value: unknown): RefundReason {
+  return value === "not_paid" || value === "already_paid" || value === "charged_less" ? value : "other";
 }
 
 /* The receipt email: to the driver (or the payments inbox when there's no driver address), with

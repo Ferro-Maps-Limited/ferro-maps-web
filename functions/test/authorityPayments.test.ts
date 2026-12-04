@@ -249,8 +249,12 @@ describe("authority payments", () => {
     const receipt = (await db.collection("paymentNotifications").doc("pi_job1:fulfilled").get()).get("receipt");
     assert.equal(receipt.chargePence, 400);
     assert.equal(receipt.totalPence, receipt.chargePence + receipt.processingPence + receipt.ferroFeePence);
-    assert.match((await db.collection("paymentNotifications").doc("pi_job1:partial_refund").get()).get("text"),
-      /We've refunded £0\.50\./);
+    // The difference goes back as the refund card, marked PART REFUNDED.
+    const partial = (await db.collection("paymentNotifications").doc("pi_job1:partial_refund").get()).data();
+    assert.equal(partial?.receipt?.stage, "part_refunded");
+    assert.equal(partial?.receipt?.refundReason, "charged_less");
+    assert.equal(partial?.receipt?.refundPence, 50);
+    assert.match(String(partial?.text), /Refunded: £0\.50/);
     const state = (await db.doc("funding/state").get()).data();
     assert.equal(state?.balancePence, 99_600);
     assert.equal(state?.reservedPence, 0);
