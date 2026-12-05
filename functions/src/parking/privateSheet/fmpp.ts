@@ -325,6 +325,19 @@ export function fmppRates(
   return {rates: {v: 1, s: outcome.sets, h: holidays.dates, ht: holidays.coverTo}, outcome};
 }
 
+const DAY_MINUTES = 24 * 60;
+
+/*
+ * Whether "Free Minutes" is a free stay from arrival. Some sheets put the time outside charging
+ * hours there instead (Walnut Tree Road, Erith: 900 = a day less 8:30am-5:30pm), and the apps
+ * showed "Free 15 h" while it was charging and counted it down as a free stay. A free stay can't
+ * outlast the max stay, nor be the time outside a charging window.
+ */
+export function isFreeStay(free: number, max: number | undefined, rates: PlaceRates | undefined): boolean {
+  if (max !== undefined && free > max) return false;
+  return !(rates?.s ?? []).some((set) => Math.abs(DAY_MINUTES - (set.t - set.f) - free) <= 1);
+}
+
 /* Null means the row is FM Ready on the sheet but not safe to publish. */
 export function mapFmppPlace(
   code: string,
@@ -374,6 +387,7 @@ export function mapFmppPlace(
       assign(place, "rates", fmppRates(values, bands, opts.town ?? "", todayKey).rates);
     }
   }
+  if (place.free !== undefined && !isFreeStay(place.free, place.max, place.rates)) delete place.free;
   assign(place, "hours", publishedText(values["Hours of Operation"]));
   assign(place, "addr", formatAddr(publishedText(values["Street/Address"]), publishedText(values.Postcode)));
   assign(place, "src", src);

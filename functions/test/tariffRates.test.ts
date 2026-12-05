@@ -4,6 +4,7 @@ import {
   FMPP_LOCATION_HEADERS,
   FMPP_TARIFF_HEADERS,
   buildFmppPlaces,
+  isFreeStay,
   type FmppSource,
   type FmppTariffBand,
 } from "../src/parking/privateSheet/fmpp.js";
@@ -204,6 +205,36 @@ describe("stepped prices: published on town car parks", () => {
     assert.deepEqual(second.rates?.s, [{d: 63, f: 480, t: 1080, b: [60, 200, 180, 500]}]);
     assert.equal(third.fee, 250);
     assert.equal(third.rates, undefined);
+  });
+
+  it("drops a free time that is really the hours outside charging, or longer than the max stay", () => {
+    // Walnut Tree Road, Erith (5 Dec 2026): Free Minutes 900 = a day less 8:30am-5:30pm, so the
+    // apps showed "Free 15 h" while it was charging.
+    const hours = {"Charging Days/Hours": "Charge times: Monday to Saturday 8:30am - 5:30pm."};
+    const built = buildFmppPlaces(SOURCE, locations([
+      ready("FERRO-EDI-TST-0001", {...hours, "Free Period (Y/N)": "Y", "Free Minutes": 900, "Max Stay": "9 hours"}),
+      ready("FERRO-EDI-TST-0002", {...hours, "Latitude": 55.96, "Free Period (Y/N)": "Y", "Free Minutes": 30, "Max Stay": "9 hours"}),
+      ready("FERRO-EDI-TST-0003", {"Latitude": 55.97, "Free Period (Y/N)": "Y", "Free Minutes": 360, "Max Stay": "2 hours"}),
+    ]), tariffs([
+      tariff("FERRO-EDI-TST-0001", "Monday to Saturday 8:30am - 5:30pm: up to 1 hour", 1.7),
+      tariff("FERRO-EDI-TST-0002", "Monday to Saturday 8:30am - 5:30pm: up to 1 hour", 1.7),
+      tariff("FERRO-EDI-TST-0003", "per hour", 2.5),
+    ]), NOW);
+    assert.ok(built.ok);
+    const [offHours, freeStay, overMax] = built.places;
+    assert.deepEqual(offHours.rates?.s.map((set) => [set.f, set.t]), [[510, 1050]]);
+    assert.equal(offHours.free, undefined);
+    assert.equal(offHours.max, 540);
+    assert.equal(freeStay.free, 30);
+    assert.equal(overMax.free, undefined);
+    assert.equal(overMax.fee, 250);
+
+    const rates = {v: 1 as const, s: [{d: 63, f: 510, t: 1050, b: [60, 170]}], h: [], ht: "2027-12-31"};
+    assert.equal(isFreeStay(900, undefined, rates), false);
+    assert.equal(isFreeStay(899, undefined, rates), false, "a minute either way still counts");
+    assert.equal(isFreeStay(120, undefined, rates), true);
+    assert.equal(isFreeStay(120, 60, undefined), false);
+    assert.equal(isFreeStay(60, 60, undefined), true);
   });
 
   it("isn't payable while stepped prices are off, and is when they're on", () => {
