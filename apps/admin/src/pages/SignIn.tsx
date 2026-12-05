@@ -5,52 +5,71 @@ import { Button, Card, Input } from '@ferro-maps/ui'
 import { useAuth } from '../contexts/AuthContext'
 import ferroBirdIcon from '../assets/ferro-bird-icon.png'
 import { homeFor } from '../lib/roles'
+import { mapError, mapGoogleError, type FirebaseErrorLike } from '../lib/signInErrors'
 
-type FirebaseError = { code?: string; message: string }
-
-function mapError(err: FirebaseError): string {
-  if (err.message === 'not-staff') {
-    return 'This account does not have access to the admin console. Contact Brandon if you believe this is a mistake.'
-  }
-  switch (err.code) {
-    case 'auth/invalid-credential':
-    case 'auth/wrong-password':
-    case 'auth/user-not-found':
-      return 'Incorrect email or password.'
-    case 'auth/invalid-email':
-      return 'Please enter a valid email address.'
-    case 'auth/user-disabled':
-      return 'This account has been disabled.'
-    case 'auth/too-many-requests':
-      return 'Too many attempts. Please wait a moment and try again.'
-    case 'auth/network-request-failed':
-      return 'Network error. Please check your connection and try again.'
-    default:
-      return 'Something went wrong. Please try again.'
-  }
+function GoogleMark() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+      <path
+        fill="#4285F4"
+        d="M17.64 9.2c0-.637-.057-1.251-.164-1.84H9v3.481h4.844a4.14 4.14 0 0 1-1.796 2.716v2.259h2.908c1.702-1.567 2.684-3.875 2.684-6.615z"
+      />
+      <path
+        fill="#34A853"
+        d="M9 18c2.43 0 4.467-.806 5.956-2.18l-2.908-2.259c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332A8.997 8.997 0 0 0 9 18z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M3.964 10.71A5.41 5.41 0 0 1 3.682 9c0-.593.102-1.17.282-1.71V4.958H.957A8.996 8.996 0 0 0 0 9c0 1.452.348 2.827.957 4.042l3.007-2.332z"
+      />
+      <path
+        fill="#EA4335"
+        d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0A8.997 8.997 0 0 0 .957 4.958L3.964 7.29C4.672 5.163 6.656 3.58 9 3.58z"
+      />
+    </svg>
+  )
 }
 
 export default function SignIn() {
-  const { signIn } = useAuth()
+  const { signIn, signInWithGoogle } = useAuth()
   const navigate = useNavigate()
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
-  const [loading, setLoading] = useState(false)
+  const [pending, setPending] = useState<'password' | 'google' | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [errorTone, setErrorTone] = useState<'error' | 'info'>('error')
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
+    if (pending) return
     setError(null)
-    setLoading(true)
+    setPending('password')
     try {
       const role = await signIn(email, password)
       navigate(homeFor(role))
     } catch (err) {
-      setError(mapError(err as FirebaseError))
+      setErrorTone('error')
+      setError(mapError(err as FirebaseErrorLike))
     } finally {
-      setLoading(false)
+      setPending(null)
+    }
+  }
+
+  async function handleGoogle() {
+    if (pending) return
+    setError(null)
+    setPending('google')
+    try {
+      const role = await signInWithGoogle()
+      navigate(homeFor(role))
+    } catch (err) {
+      const notice = mapGoogleError(err as FirebaseErrorLike)
+      setErrorTone(notice.tone)
+      setError(notice.text)
+    } finally {
+      setPending(null)
     }
   }
 
@@ -100,13 +119,38 @@ export default function SignIn() {
           </div>
 
           {error && (
-            <p className="text-sm text-red-600">{error}</p>
+            <p className={errorTone === 'info' ? 'text-sm text-gray-600' : 'text-sm text-red-600'} role="alert">
+              {error}
+            </p>
           )}
 
-          <Button type="submit" disabled={loading} className="w-full mt-2">
-            {loading ? 'Signing in...' : 'Sign in'}
+          <Button type="submit" disabled={pending !== null} className="w-full mt-2">
+            {pending === 'password' ? 'Signing in...' : 'Sign in'}
           </Button>
         </form>
+
+        <div className="my-4 flex items-center gap-3">
+          <div className="h-px flex-1 bg-gray-200" />
+          <span className="text-xs text-gray-400">or</span>
+          <div className="h-px flex-1 bg-gray-200" />
+        </div>
+
+        <Button
+          type="button"
+          variant="secondary"
+          disabled={pending !== null}
+          onClick={handleGoogle}
+          className="w-full gap-2"
+        >
+          {pending === 'google' ? (
+            'Signing in...'
+          ) : (
+            <>
+              <GoogleMark />
+              Sign in with Google
+            </>
+          )}
+        </Button>
       </Card>
     </div>
   )

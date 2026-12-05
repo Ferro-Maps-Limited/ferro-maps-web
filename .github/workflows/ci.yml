@@ -29,6 +29,9 @@ jobs:
           pnpm --filter marketing lint
           pnpm --filter admin lint
 
+      - name: Test admin sign-in
+        run: pnpm --filter admin test
+
       - name: Build marketing
         run: pnpm --filter marketing build
 
