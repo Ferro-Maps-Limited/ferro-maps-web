@@ -1,3 +1,5 @@
+// The live page at www.ferromaps.com/privacy-policy is public/site/privacy-policy.html, the site's own design.
+// The React web app still renders this component (V2Privacy) when one of its own pages links here. Change the wording in both.
 import Header from '../Header'
 import Footer from '../Footer'
 

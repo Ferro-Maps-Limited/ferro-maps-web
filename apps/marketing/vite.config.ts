@@ -9,7 +9,7 @@ const root = path.dirname(fileURLToPath(import.meta.url))
 // Mirrors vercel.json for `vite dev` and `vite preview`: Brandon's static
 // pages (public/site) at the root routes, /v2/* moved permanently to the
 // root, and every other page path answered by the React app (app.html).
-const sitePages = ['how-it-works', 'jobs', 'mission', 'socials', 'stories', 'contact']
+const sitePages = ['how-it-works', 'jobs', 'mission', 'socials', 'stories', 'contact', 'privacy-policy', 'terms-conditions']
 
 type SiteResponse = {
   statusCode: number
