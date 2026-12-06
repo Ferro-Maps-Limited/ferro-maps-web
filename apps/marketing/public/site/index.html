@@ -411,6 +411,26 @@ img { display: block; max-width: 100%; }
 .col ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; }
 .col a, .col li { color: var(--ink-2); font-size: 18px; overflow-wrap: break-word; }
 .col a:hover { color: var(--ink); }
+/* Official badges. Apple's SVG is 119.66407×40. Google's PNG is 646×250
+   with 41px of empty padding; the visible badge is 564×168. Match that
+   visible height to Apple (40px) and keep 10px clear space (one quarter
+   of the height). Both shrink together if the column is narrower. */
+.col-app { min-width: 0; }
+.store-badges {
+  --apple-w: 119.66407;
+  --play-w: 134.285714;
+  container-type: inline-size;
+  display: grid;
+  justify-items: start;
+  width: 100%;
+  gap: 10px;
+}
+.store-badge { display: block; line-height: 0; max-width: 100%; }
+.store-badge-apple { width: min(calc(var(--apple-w) * 1px), calc(100cqi * var(--apple-w) / var(--play-w))); }
+.store-badge-apple img { display: block; width: 100%; height: auto; max-width: none; aspect-ratio: 119.66407 / 40; }
+.store-badge-google { position: relative; width: min(calc(var(--play-w) * 1px), 100%); aspect-ratio: 564 / 168; overflow: hidden; }
+.store-badge-google img { position: absolute; width: calc(100% * 646 / 564); height: auto; max-width: none; left: calc(100% * -41 / 564); top: calc(100% * -41 / 168); }
+.store-badge:hover { opacity: .88; }
 .base { margin-top: 60px; padding-top: 32px; border-top: 1px solid #ddd; display: flex; justify-content: space-between; align-items: center; gap: 20px; flex-wrap: wrap; color: var(--ink-2); font-size: 16px; }
 .base b { font-weight: 400; color: var(--ink); }
 .socials { display: flex; gap: 10px; }
@@ -862,7 +882,7 @@ img { display: block; max-width: 100%; }
       </div>
       <div class="col"><h4>Company</h4><ul><li><a href="/mission">Mission</a></li><li><a href="/contact">Contact</a></li><li><a href="mailto:support@ferromaps.com">support@<wbr>ferromaps.com</a></li></ul></div>
       <div class="col"><h4>Legal</h4><ul><li><a href="/privacy-policy">Privacy policy</a></li><li><a href="/terms-conditions">Terms &amp; conditions</a></li></ul></div>
-      <div class="col"><h4>Get the app</h4><ul><li><a href="https://apps.apple.com/app/id6783352319" target="_blank" rel="noopener">App Store</a></li><li><a href="https://play.google.com/store/apps/details?id=com.ferromaps.android" target="_blank" rel="noopener">Google Play</a></li></ul></div>
+      <div class="col col-app"><h4>Get the app</h4><div class="store-badges"><a class="store-badge store-badge-apple" href="https://apps.apple.com/app/id6783352319" target="_blank" rel="noopener"><img src="/site/assets/badges/app-store-en-gb.svg" alt="Download on the App Store" width="120" height="40"></a><a class="store-badge store-badge-google" href="https://play.google.com/store/apps/details?id=com.ferromaps.android" target="_blank" rel="noopener"><img src="/site/assets/badges/google-play-en.png" alt="Get it on Google Play" width="646" height="250"></a></div></div>
     </div>
     <div class="base">
       <span>© 2026 <b>Ferro Maps Limited</b> · London · Made for drivers</span>
