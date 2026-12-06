@@ -1,3 +1,5 @@
+// The live page at www.ferromaps.com/terms-conditions is public/site/terms-conditions.html, the site's own design.
+// The React web app still renders this component (V2Terms) when one of its own pages links here. Change the wording in both.
 import Header from '../Header'
 import Footer from '../Footer'
 

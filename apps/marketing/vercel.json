@@ -17,6 +17,8 @@
     { "source": "/socials", "destination": "/site/socials.html" },
     { "source": "/stories", "destination": "/site/stories.html" },
     { "source": "/contact", "destination": "/site/contact.html" },
+    { "source": "/privacy-policy", "destination": "/site/privacy-policy.html" },
+    { "source": "/terms-conditions", "destination": "/site/terms-conditions.html" },
     { "source": "/(.*)", "destination": "/app.html" }
   ]
 }
