@@ -1,0 +1,36 @@
+/* Scroll reveal only runs after JS confirms the visitor allows motion. */
+html.nh-motion .nh-word {
+  color: #c5d1e1;
+  transition: color 0.55s ease;
+}
+
+html.nh-motion .nh-word.is-in {
+  color: #14264a;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .nh-hero {
+    animation: fade-up 0.7s ease both;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.nh-motion .nh-word,
+  html.nh-motion .nh-word.is-in {
+    color: #14264a;
+    transition: none;
+  }
+
+  .nh-hero {
+    animation: none;
+  }
+}
+
+.nh-street {
+  background-color: #e4eef6;
+  background-image:
+    linear-gradient(90deg, transparent 46%, #f7fbfe 46%, #f7fbfe 54%, transparent 54%),
+    linear-gradient(transparent 46%, #f7fbfe 46%, #f7fbfe 54%, transparent 54%),
+    linear-gradient(115deg, transparent 48%, #d5e3ef 48%, #d5e3ef 52%, transparent 52%);
+  background-size: 88px 88px, 88px 88px, 140px 140px;
+}

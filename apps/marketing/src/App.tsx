@@ -1,10 +1,12 @@
-import { useEffect } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom'
 import { HelmetProvider } from 'react-helmet-async'
 import { AuthProvider } from './context/AuthContext'
 import ScrollToTop from './components/ScrollToTop'
 import { V2Dashboard, V2Privacy, V2SignIn, V2Terms, V2Ticket, V2Waitlist, V2WaitlistConfirmed } from './v2-adopted/pages'
 import AccountDeletedNotice from './components/AccountDeletedNotice'
+const NewHomePage = lazy(() => import('./new-home/NewHomePage'))
+
 
 // The home page and the other marketing pages are static HTML served by
 // Vercel (public/site). When the app navigates to one of them, or lands on a
@@ -41,6 +43,7 @@ export default function App() {
             <Route path="/ticket/:token" element={<V2Ticket />} />
             <Route path="/waitlist" element={<V2Waitlist />} />
             <Route path="/waitlist/confirmed" element={<V2WaitlistConfirmed />} />
+            <Route path="/new-home" element={<Suspense fallback={<div className="min-h-screen bg-[#F3F8FC]" />}><NewHomePage /></Suspense>} />
             <Route path="*" element={<ServerPage />} />
           </Routes>
         </AuthProvider>
