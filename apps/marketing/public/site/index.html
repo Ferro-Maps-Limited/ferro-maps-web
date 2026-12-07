@@ -117,29 +117,30 @@ img { display: block; max-width: 100%; }
 .hero .sub { margin-top: 40px; font-size: 22px; line-height: 1.4; max-width: 420px; }
 .hero .ctas { margin-top: 44px; display: flex; gap: 20px; flex-wrap: wrap; justify-content: center; }
 .hero-stage { position: relative; margin: 80px auto 0; width: min(940px, 100%); height: 420px; }
-.glass { background: linear-gradient(180deg, rgba(255,255,255,.18), rgba(255,255,255,.06)); border: 6px solid rgba(255,255,255,.14); border-radius: 26px; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); color: #fff; }
+/* Light frost on the white car. Ink type on the glass; white type only on the dark pills, date chip, and medal. */
+.glass { background: linear-gradient(180deg, rgba(255,255,255,.92), rgba(236,242,247,.84)); border: 6px solid rgba(255,255,255,.78); border-radius: 26px; backdrop-filter: blur(18px) saturate(1.15); -webkit-backdrop-filter: blur(18px) saturate(1.15); color: var(--ink); box-shadow: inset 0 1px 0 rgba(255,255,255,.95), 0 16px 36px rgba(16,24,40,.16); }
 .g-left { position: absolute; left: 0; top: 64px; width: 240px; height: 260px; padding: 26px 18px; display: grid; justify-items: center; align-content: start; gap: 14px; text-align: center; animation: rise 1.2s cubic-bezier(.2,.8,.2,1) .2s both; }
 .g-right { position: absolute; right: 0; top: 104px; width: 240px; height: 240px; padding: 24px 18px; display: grid; justify-items: center; align-content: start; gap: 14px; text-align: center; animation: rise 1.2s cubic-bezier(.2,.8,.2,1) .35s both; }
 .g-phone { position: absolute; left: 50%; top: 0; width: 360px; margin-left: -180px; height: 470px; border-radius: 54px; padding: 22px 20px; animation: rise 1.2s cubic-bezier(.2,.8,.2,1) both; }
 @keyframes rise { from { transform: translateY(60px); opacity: .0; } to { transform: none; opacity: 1; } }
-.xp-medal { width: 72px; height: 72px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #59c2ff, #0b74e0); display: grid; place-items: center; font: 600 30px/1 var(--font-head); box-shadow: 0 0 30px rgba(14,155,247,.7); }
+.xp-medal { width: 72px; height: 72px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #0a6fc4, #084e92); color: #fff; display: grid; place-items: center; font: 600 30px/1 var(--font-head); box-shadow: 0 0 30px rgba(14,155,247,.55); }
 .g-left b, .g-right b { font-weight: 500; font-size: 16px; line-height: 1.25; }
 .ring-row { display: flex; gap: 12px; }
-.ring-row span { display: grid; justify-items: center; gap: 6px; font-size: 11px; }
+.ring-row span { display: grid; justify-items: center; gap: 6px; font-size: 11px; color: #1c262c; }
 .ring-row i { width: 46px; height: 46px; border-radius: 50%; background: #fff; color: var(--ink); display: grid; place-items: center; font: normal 700 14px/1 var(--font-body); }
 .ph-top { display: flex; justify-content: space-between; align-items: center; font-size: 12px; }
 .ph-island { width: 56px; height: 20px; border-radius: 999px; background: rgba(255,255,255,.85); position: relative; }
 .ph-island::after { content: ""; position: absolute; right: 4px; top: 4px; width: 12px; height: 12px; border-radius: 50%; background: #131515; }
 .ph-title { margin-top: 18px; display: flex; justify-content: space-between; align-items: start; }
 .ph-title b { font: 500 20px/1.2 var(--font-head); display: block; }
-.ph-title small { font-size: 12px; opacity: .75; }
-.chip-dark { background: rgba(0,0,0,.55); border-radius: 999px; padding: 5px 10px; font-size: 11px; white-space: nowrap; }
-.ph-row { margin-top: 12px; display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 12px 12px; border-radius: 14px; background: rgba(0,0,0,.32); border: 1px solid rgba(255,255,255,.08); text-align: left; }
-.ph-row .dot { width: 16px; height: 16px; border-radius: 50%; background: rgba(255,255,255,.25); }
+.ph-title small { font-size: 12px; color: #243038; }
+.chip-dark { background: rgba(8,12,18,.72); color: #fff; border-radius: 999px; padding: 5px 10px; font-size: 11px; white-space: nowrap; }
+.ph-row { margin-top: 12px; display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 12px 12px; border-radius: 14px; background: rgba(14,20,32,.8); border: 1px solid rgba(255,255,255,.16); color: #fff; text-align: left; }
+.ph-row .dot { width: 16px; height: 16px; border-radius: 50%; background: rgba(255,255,255,.45); }
 .ph-row .dot.ok { background: #22c55e; }
-.ph-row b { font-weight: 500; font-size: 14px; display: block; }
-.ph-row small { font-size: 11px; opacity: .7; }
-.ph-row .r { text-align: right; font-size: 11px; display: grid; gap: 4px; justify-items: end; }
+.ph-row b { font-weight: 500; font-size: 14px; display: block; color: #fff; }
+.ph-row small { font-size: 11px; color: #e7eef5; }
+.ph-row .r { text-align: right; font-size: 11px; display: grid; gap: 4px; justify-items: end; color: #f3f7fb; }
 .score { font-size: 11px; font-weight: 600; padding: 3px 7px; border-radius: 999px; background: #22c55e; color: #052e12; }
 .score.y { background: #f5b301; color: #3a2900; }
 
@@ -476,7 +477,7 @@ img { display: block; max-width: 100%; }
   .g-right { width: 46%; height: 170px; top: 0; right: 0; padding: 16px 10px; gap: 10px; }
   .xp-medal { width: 50px; height: 50px; font-size: 22px; }
   .ring-row i { width: 34px; height: 34px; font-size: 11px; } .ring-row { gap: 6px; }
-  .g-phone { top: 190px; width: 300px; margin-left: -150px; height: 260px; padding: 18px 16px; border-radius: 40px; }
+  .g-phone { top: 190px; width: 300px; margin-left: -150px; height: 260px; padding: 18px 16px; border-radius: 40px; overflow: hidden; }
   .statement h2 { font-size: 26px; line-height: 1.45; }
   .inline-img { width: 60px; height: 30px; } .inline-ico { width: 36px; height: 36px; font-size: 18px; border-radius: 10px; }
   .used { font-size: 18px; margin-top: 32px; }
@@ -544,6 +545,12 @@ img { display: block; max-width: 100%; }
   .col h4 { margin-bottom: 18px; }
   .base { font-size: 15px; }
 }
+/* Narrow phones: keep the P / CC / 30 labels inside the card. */
+@media (max-width: 360px) {
+  .g-left, .g-right { width: 48%; padding: 12px 6px; border-width: 4px; }
+  .ring-row { gap: 4px; }
+  .ring-row i { width: 28px; height: 28px; font-size: 11px; }
+}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
@@ -591,7 +598,7 @@ img { display: block; max-width: 100%; }
           <div class="ph-row"><span class="dot"></span><div><b>Heathrow T5 · Pickup</b><small>Pre-booked job</small></div><div class="r"><span>16:30</span><span class="score y">Job</span></div></div>
           <div class="ph-row"><span class="dot"></span><div><b>England Women v Ukraine</b><small>Wembley Stadium · 19:25–20:30</small></div><div class="r"><span>window</span><span class="score">60%</span></div></div>
         </div>
-        <div class="glass g-right"><b>Nearest car parks</b><div class="ring-row"><span><i>P</i>Can park</span><span><i>CC</i>Zone</span><span><i>30</i>Camera</span></div></div>
+        <div class="glass g-right"><b>Nearest car parks</b><div class="ring-row"><span><i>P</i>Car park</span><span><i>CC</i>Zone</span><span><i>30</i>Camera</span></div></div>
       </div>
     </div>
   </section>
