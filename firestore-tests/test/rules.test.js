@@ -381,6 +381,38 @@ test("the contact form can be submitted signed out, and only staff can read it",
   await assertFails(deleteDoc(doc(admin, "supportRequests/t1")));
 });
 
+test("a signed-out newsletter signup is created once and kept apart from the waitlist", async () => {
+  const anon = env.unauthenticatedContext().firestore();
+  const signup = {
+    email: "ada@example.com",
+    signedUpAt: serverTimestamp(),
+    consentGiven: true,
+    source: "newsletter",
+  };
+  await assertSucceeds(setDoc(doc(anon, "waitlist", "newsletter_ada_example_com"), signup));
+  await assertFails(setDoc(doc(anon, "waitlist", "newsletter_ada_example_com"), signup));
+  await assertSucceeds(setDoc(doc(anon, "waitlist", "ada_example_com"), {
+    email: "ada@example.com",
+    country: "United Kingdom",
+    signedUpAt: serverTimestamp(),
+    consentGiven: true,
+  }));
+
+  const admin = env.authenticatedContext("admin-user", {role: "admin"}).firestore();
+  const saved = await assertSucceeds(getDoc(doc(admin, "waitlist", "newsletter_ada_example_com")));
+  assert.equal(saved.get("email"), "ada@example.com");
+  assert.equal(saved.get("consentGiven"), true);
+  assert.equal(saved.get("source"), "newsletter");
+  assert.ok(saved.get("signedUpAt"));
+  const older = await assertSucceeds(getDoc(doc(admin, "waitlist", "ada_example_com")));
+  assert.equal(older.get("source"), undefined);
+
+  await assertFails(getDoc(doc(anon, "waitlist", "newsletter_ada_example_com")));
+  await assertFails(getDoc(doc(env.authenticatedContext("bob").firestore(), "waitlist", "newsletter_ada_example_com")));
+  await assertFails(updateDoc(doc(anon, "waitlist", "newsletter_ada_example_com"), {consentGiven: false}));
+  await assertFails(deleteDoc(doc(admin, "waitlist", "newsletter_ada_example_com")));
+});
+
 test("signup allowlist, server-only Gold fields, and the device hash are named", () => {
   assert.match(RULES, /function signupUserKeys\(\)/);
   assert.match(RULES, /function serverOnlyUserKeys\(\)/);

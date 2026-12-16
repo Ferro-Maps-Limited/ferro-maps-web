@@ -76,7 +76,7 @@ export async function computeGrowth(db: Firestore, now = new Date()): Promise<Gr
   const nowStamp = Timestamp.fromDate(now);
 
   const [waitlist, users, deletions] = await Promise.all([
-    db.collection("waitlist").select("email", "country", "signedUpAt").get(),
+    db.collection("waitlist").select("email", "country", "signedUpAt", "source").get(),
     db
       .collection("users")
       .select("email", "createdAt", "lastActiveAt", "dayStreak", "subscriptionExpiresAt", "premiumProductId", "isSuspended")
@@ -125,7 +125,11 @@ export async function computeGrowth(db: Firestore, now = new Date()): Promise<Gr
   let converted = 0;
   let recentWaitlist = 0;
 
-  for (const doc of waitlist.docs) {
+  // Newsletter signups share this collection (source "newsletter") so a public
+  // create needs no rules change. They are not launch-waitlist signups.
+  const launchWaitlist = waitlist.docs.filter((entry) => entry.get("source") !== "newsletter");
+
+  for (const doc of launchWaitlist) {
     // Firestore refuses an empty map key, and some entries have no country.
     const country = ((doc.get("country") as string | undefined) ?? "").trim() || "Unknown";
     byCountry[country] = (byCountry[country] ?? 0) + 1;
@@ -145,7 +149,7 @@ export async function computeGrowth(db: Firestore, now = new Date()): Promise<Gr
   return {
     builtAt: Timestamp.fromDate(now),
     windowDays: RECENT_DAYS,
-    waitlist: {total: waitlist.size, recent: recentWaitlist, converted, byCountry},
+    waitlist: {total: launchWaitlist.length, recent: recentWaitlist, converted, byCountry},
     drivers: {total: users.size, recent: recentDrivers, neverReturned, streaks},
     premium: {active: premiumActive, byProduct, expiringSoon},
     churn: {deletionRequests, suspended},

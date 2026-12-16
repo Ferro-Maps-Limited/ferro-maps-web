@@ -237,6 +237,19 @@
           <p>With costs rising and robots coming, we want to help gig workers earn more.</p>
           <a href="/mission">Read our mission</a>
         </div>
+        <form class="news" id="newsletter-form" novalidate aria-labelledby="newsletter-lead">
+          <p class="lead" id="newsletter-lead">Hear Ferro Maps news and tips.</p>
+          <div class="sub">
+            <label class="sr" for="newsletter-email">Email address</label>
+            <input id="newsletter-email" name="email" type="email" autocomplete="email" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="320" required placeholder="Email address">
+            <button class="btn btn-black" type="submit">Sign up</button>
+          </div>
+          <label class="news-check">
+            <input id="newsletter-consent" name="consent" type="checkbox" required>
+            <span>I agree to receive Ferro Maps news and marketing emails, as set out in the <a href="/privacy-policy">Privacy Policy</a>.</span>
+          </label>
+          <p class="msg ok" data-site-status hidden></p>
+        </form>
       </div>
       <div class="col"><h4>Company</h4><ul><li><a href="/mission">Mission</a></li><li><a href="/contact">Contact</a></li><li><a href="mailto:support@ferromaps.com">support@<wbr>ferromaps.com</a></li></ul></div>
       <div class="col"><h4>Legal</h4><ul><li><a href="/privacy-policy">Privacy policy</a></li><li><a href="/terms-conditions">Terms &amp; conditions</a></li></ul></div>
@@ -263,5 +276,6 @@
   
 })();
 </script>
+<script type="module" src="/site/bridge.js"></script>
 </body>
 </html>

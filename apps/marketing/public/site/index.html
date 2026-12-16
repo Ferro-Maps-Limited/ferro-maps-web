@@ -439,6 +439,26 @@ img { display: block; max-width: 100%; }
 .socials a:hover { background: #dcdcdc; }
 .socials svg { width: 18px; height: 18px; }
 
+/* Newsletter. Sits under the mission in the first footer column. The .sub row was already styled for this. */
+.news { position: relative; margin-top: 36px; max-width: 560px; }
+.news .lead { margin: 0; }
+.news .sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.news .sub { align-items: center; }
+.news .sub input::placeholder { color: var(--muted); }
+.news .sub .btn { height: 54px; padding: 0 28px; flex: none; }
+.news .btn:disabled { opacity: .55; cursor: default; transform: none; }
+.news-check { display: flex; gap: 12px; align-items: flex-start; margin-top: 14px; color: var(--ink-2); font-size: 15px; line-height: 1.45; }
+.news-check input { width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--accent); flex: none; }
+.news-check a { color: #0b74e0; text-decoration: underline; }
+.news .msg { margin-top: 12px; font-size: 15px; line-height: 1.4; color: var(--ink); }
+.news .ok.consent-error { color: #c2261b; }
+@media (max-width: 809px) {
+  .news .sub { flex-direction: column; align-items: stretch; }
+  /* flex-basis 260px is a width in the row, and would become the height once this stacks. */
+  .news .sub input { flex: none; width: 100%; height: 54px; }
+  .news .sub .btn { width: 100%; }
+}
+
 /* Tablet */
 @media (max-width: 1199px) {
   .links a { padding: 0 18px; }
@@ -886,6 +906,19 @@ img { display: block; max-width: 100%; }
           <p>With costs rising and robots coming, we want to help gig workers earn more.</p>
           <a href="/mission">Read our mission</a>
         </div>
+        <form class="news" id="newsletter-form" novalidate aria-labelledby="newsletter-lead">
+          <p class="lead" id="newsletter-lead">Hear Ferro Maps news and tips.</p>
+          <div class="sub">
+            <label class="sr" for="newsletter-email">Email address</label>
+            <input id="newsletter-email" name="email" type="email" autocomplete="email" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="320" required placeholder="Email address">
+            <button class="btn btn-black" type="submit">Sign up</button>
+          </div>
+          <label class="news-check">
+            <input id="newsletter-consent" name="consent" type="checkbox" required>
+            <span>I agree to receive Ferro Maps news and marketing emails, as set out in the <a href="/privacy-policy">Privacy Policy</a>.</span>
+          </label>
+          <p class="msg ok" data-site-status hidden></p>
+        </form>
       </div>
       <div class="col"><h4>Company</h4><ul><li><a href="/mission">Mission</a></li><li><a href="/contact">Contact</a></li><li><a href="mailto:support@ferromaps.com">support@<wbr>ferromaps.com</a></li></ul></div>
       <div class="col"><h4>Legal</h4><ul><li><a href="/privacy-policy">Privacy policy</a></li><li><a href="/terms-conditions">Terms &amp; conditions</a></li></ul></div>
