@@ -451,14 +451,17 @@ export async function computeDaily(
   const {start, end} = londonDayRange(dayKey);
   const users = db.collection("users");
 
-  const [newDrivers, activeDrivers, premium, suspended, deviceClaimed, waitlistSignups] = await Promise.all([
+  const [newDrivers, activeDrivers, premium, suspended, deviceClaimed, waitlistInRange] = await Promise.all([
     countOf(users.where("createdAt", ">=", start).where("createdAt", "<", end)),
     countOf(users.where("lastActiveAt", ">=", start).where("lastActiveAt", "<", end)),
     countOf(users.where("subscriptionExpiresAt", ">", end)),
     countOf(users.where("isSuspended", "==", true)),
     countOf(users.where("deviceClaimedAt", "!=", null)),
-    countOf(db.collection("waitlist").where("signedUpAt", ">=", start).where("signedUpAt", "<", end)),
+    // Same signedUpAt range as before, then drop newsletter rows in memory.
+    // An equality filter on source beside this range would need a new index.
+    db.collection("waitlist").where("signedUpAt", ">=", start).where("signedUpAt", "<", end).select("source").get(),
   ]);
+  const waitlistSignups = waitlistInRange.docs.filter((entry) => entry.get("source") !== "newsletter").length;
 
   const [alertDocs, outcomeDocs, pinDocs, requestDocs, ticketDocs, runDocs] = await Promise.all([
     db.collection("notificationLog")

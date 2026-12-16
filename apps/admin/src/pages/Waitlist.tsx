@@ -10,6 +10,7 @@ type WaitlistEntry = {
   email: string
   country: string
   signedUpAt: Timestamp | null
+  source: string
 }
 
 export default function Waitlist() {
@@ -28,6 +29,7 @@ export default function Waitlist() {
           email: data.email ?? '',
           country: data.country ?? '',
           signedUpAt: data.signedUpAt ?? null,
+          source: data.source ?? '',
         }
       })
       setEntries(docs)
@@ -39,7 +41,7 @@ export default function Waitlist() {
 
   const filtered = entries.filter((e) => {
     const q = search.trim().toLowerCase()
-    return !q || e.email.toLowerCase().includes(q)
+    return !q || e.email.toLowerCase().includes(q) || e.source.toLowerCase().includes(q)
   })
 
   return (
@@ -51,12 +53,12 @@ export default function Waitlist() {
           <div className="flex items-center gap-2">
             <ListChecks size={20} className="text-ferro-signal" />
             <p className="text-sm text-text-secondary">
-              People who signed up to be notified when Ferro Maps launches
+              Launch waitlist and newsletter signups. Newsletter rows are marked.
             </p>
           </div>
           {!loading && (
             <p className="text-sm font-medium text-text-primary whitespace-nowrap">
-              {entries.length.toLocaleString()} {entries.length === 1 ? 'person' : 'people'} on the waitlist
+              {entries.length.toLocaleString()} {entries.length === 1 ? 'signup' : 'signups'}
             </p>
           )}
         </div>
@@ -77,10 +79,11 @@ export default function Waitlist() {
         <div className="bg-white rounded-card border border-gray-200 shadow-md overflow-hidden">
           <p className="md:hidden text-xs text-gray-400 px-4 pt-3">Swipe to see more</p>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[480px] text-sm">
+            <table className="w-full min-w-[640px] text-sm">
             <thead>
               <tr className="border-b border-gray-200 bg-neutral-50">
                 <th className="px-4 py-3 text-left text-xs font-medium text-text-secondary uppercase tracking-wide">Email</th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-text-secondary uppercase tracking-wide">Signed up for</th>
                 <th className="px-4 py-3 text-left text-xs font-medium text-text-secondary uppercase tracking-wide">Country</th>
                 <th className="px-4 py-3 text-left text-xs font-medium text-text-secondary uppercase tracking-wide">Signed up</th>
               </tr>
@@ -90,13 +93,14 @@ export default function Waitlist() {
                 Array.from({ length: 5 }).map((_, i) => (
                   <tr key={i} className="border-b border-gray-200 last:border-0">
                     <td className="px-4 py-3"><div className="h-3 w-40 bg-neutral-200 animate-pulse rounded" /></td>
+                    <td className="px-4 py-3"><div className="h-3 w-20 bg-neutral-200 animate-pulse rounded" /></td>
                     <td className="px-4 py-3"><div className="h-3 w-24 bg-neutral-200 animate-pulse rounded" /></td>
                     <td className="px-4 py-3"><div className="h-3 w-32 bg-neutral-200 animate-pulse rounded" /></td>
                   </tr>
                 ))
               ) : filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={3}>
+                  <td colSpan={4}>
                     <div className="py-16 text-center text-text-secondary">
                       {search ? 'No signups match your search' : 'No signups yet'}
                     </div>
@@ -106,6 +110,7 @@ export default function Waitlist() {
                 filtered.map((entry) => (
                   <tr key={entry.id} className="border-b border-gray-200 last:border-0 hover:bg-neutral-50">
                     <td className="px-4 py-3 text-text-primary">{entry.email}</td>
+                    <td className="px-4 py-3 text-text-secondary">{entry.source === 'newsletter' ? 'Newsletter' : 'Waitlist'}</td>
                     <td className="px-4 py-3 text-text-secondary">{entry.country}</td>
                     <td className="px-4 py-3 text-text-secondary">
                       {toSafeDate(entry.signedUpAt)?.toLocaleDateString() ?? 'Unknown'}

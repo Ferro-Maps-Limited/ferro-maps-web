@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Unsubscribe — Ferro Maps</title>
+<meta name="description" content="Unsubscribe from Ferro Maps news and tips.">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<link rel="canonical" href="https://www.ferromaps.com/unsubscribe">
+<meta name="theme-color" content="#0E9BF7">
+<link rel="icon" type="image/png" sizes="32x32" href="/site/assets/img/favicon-32.png">
+<link rel="manifest" href="/site/site.webmanifest">
+<link rel="apple-touch-icon" href="/site/assets/img/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:wght@400;500;600&family=Stack+Sans+Headline:wght@500;600&display=swap">
+<link rel="stylesheet" href="/site/site.css">
+</head>
+<body>
+<header class="nav" id="nav">
+  <div class="nav-row">
+    <a class="pill-box logo" href="/" aria-label="Ferro Maps home"><img class="logo-img" src="/site/img/logo-bird-96.png" alt="" width="36" height="36">Ferro Maps</a>
+    <nav class="pill-box links" aria-label="Sections">
+      <a href="/#inside">What's inside</a>
+      <a href="/#shifts">Use case</a>
+      <a href="/#numbers">Numbers</a>
+      <a href="/#assist">Ferro button</a>
+    </nav>
+    <div class="pill-box stores">
+      <a class="store-ico" href="https://apps.apple.com/app/id6783352319" target="_blank" rel="noopener" aria-label="Ferro Maps on the App Store"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-3.6 14.9-.9 1.5H6.1l.9-1.5zm4.1-7.1-3.3 5.7h3.8l.8 1.4H5.9l-.8-1.4h2.3l2.6-4.5-.8-1.4.8-1.4zm5.6 5.7.8 1.4h-2.5l1.5 2.5-.8 1.4-4.3-7.5.8-1.4 1.7 3zM12.6 6l.8 1.4-.8 1.4-.8-1.4z"/></svg></a>
+      <a class="store-ico" href="https://play.google.com/store/apps/details?id=com.ferromaps.android" target="_blank" rel="noopener" aria-label="Ferro Maps on Google Play"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 2.6v18.8c0 .4.4.6.7.4l10.5-10.2L4.7 2.2c-.3-.2-.7 0-.7.4zm12.2 7.9L6.7 4.9l10.6 6zM6.7 19.1l9.5-5.6 1.1 1.1zm12.2-8.2-2 1.1 2 1.1 1.7-1c.4-.2.4-.8 0-1z"/></svg></a>
+      <button class="burger" id="burger" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="mobile-menu"><i></i></button>
+    </div>
+  </div>
+  <div class="mobile-menu" id="mobile-menu">
+    <a href="/#inside">What's inside</a><a href="/#shifts">Use case</a><a href="/#numbers">Numbers</a><a href="/#assist">Ferro button</a><a href="/#faq">FAQs</a>
+  </div>
+</header>
+<main>
+<section class="wrap page-head" id="unsub-confirm">
+  <span class="badge">Newsletter</span>
+  <h1>Unsubscribe</h1>
+  <p class="lead">This stops Ferro Maps news and tips. Opening this page does not unsubscribe you.</p>
+  <form class="unsub" id="unsubscribe-form" method="post">
+    <input type="hidden" name="t" id="unsub-token" value="">
+    <input type="hidden" name="confirm" value="1">
+    <button class="btn btn-black" type="submit">Unsubscribe</button>
+    <p class="note">Choose Unsubscribe to confirm. We will not email you Ferro Maps news after that.</p>
+  </form>
+</section>
+<section class="wrap page-head" id="unsub-done" hidden>
+  <span class="badge">Newsletter</span>
+  <h1>You're unsubscribed</h1>
+  <p class="lead">We won't send you Ferro Maps news and tips. You can sign up again from the site whenever you like.</p>
+  <a class="btn btn-grey" href="/">Back to Ferro Maps</a>
+</section>
+<section class="wrap page-head" id="unsub-invalid" hidden>
+  <span class="badge">Newsletter</span>
+  <h1>This link isn't valid</h1>
+  <p class="lead">If you already unsubscribed, you're all set. We won't send you Ferro Maps news.</p>
+  <a class="btn btn-grey" href="/">Back to Ferro Maps</a>
+</section>
+</main>
+<script>
+(function () {
+  var nav = document.getElementById('nav');
+  function onScroll() { nav.classList.toggle('compact', window.scrollY > 40); }
+  window.addEventListener('scroll', onScroll, { passive: true }); onScroll();
+  var burger = document.getElementById('burger'), menu = document.getElementById('mobile-menu');
+  burger.addEventListener('click', function () { var o = menu.classList.toggle('open'); burger.setAttribute('aria-expanded', String(o)); });
+
+  var params = new URLSearchParams(location.search);
+  var done = params.get('done');
+  var token = params.get('t') || '';
+  var valid = /^[A-Za-z0-9_-]{43}$/.test(token);
+  var show = done === '1' ? 'unsub-done' : (done === 'invalid' || !valid ? 'unsub-invalid' : 'unsub-confirm');
+  document.getElementById('unsub-confirm').hidden = show !== 'unsub-confirm';
+  document.getElementById('unsub-done').hidden = show !== 'unsub-done';
+  document.getElementById('unsub-invalid').hidden = show !== 'unsub-invalid';
+  if (show === 'unsub-confirm') document.getElementById('unsub-token').value = token;
+})();
+</script>
+<script type="module" src="/site/bridge.js"></script>
+</body>
+</html>

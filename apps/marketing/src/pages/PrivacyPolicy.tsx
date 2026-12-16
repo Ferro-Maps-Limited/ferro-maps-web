@@ -149,6 +149,7 @@ export default function PrivacyPolicy({ embedded = false }: { embedded?: boolean
                 <li>Use the Ferro Maps iOS or Android mobile application</li>
                 <li>Visit the Ferro Maps marketing website (ferromaps.co.uk)</li>
                 <li>Sign up to our waitlist</li>
+                <li>Sign up for the newsletter on our website</li>
                 <li>Interact with the Ferro Maps admin dashboard (Faber Motors operators only)</li>
                 <li>Contact us by email, social media, or any other channel</li>
               </ul>
@@ -200,12 +201,22 @@ export default function PrivacyPolicy({ embedded = false }: { embedded?: boolean
                     'Marketing website waitlist form',
                   ],
                   [
+                    'Newsletter sign-up',
+                    'Your email address, the time you signed up, and a record that you agreed to receive Ferro Maps news and marketing emails',
+                    'When you sign up for the newsletter on the marketing website',
+                  ],
+                  [
                     'Support messages',
                     'Any information you share when contacting us for help',
                     'When you contact us',
                   ],
                 ]}
               />
+              <p className="text-text-secondary leading-relaxed mb-4">
+                If you sign up for the newsletter on the website, we keep your email address, the
+                time you signed up, and a record that you agreed to receive Ferro Maps news and
+                marketing emails.
+              </p>
 
               <h3 className="text-base font-semibold text-text-primary mt-6 mb-2">
                 3.2 Data we collect automatically
@@ -345,6 +356,10 @@ export default function PrivacyPolicy({ embedded = false }: { embedded?: boolean
                     'Legitimate interests — necessary operational communication',
                   ],
                   [
+                    'Send you Ferro Maps news, tips and marketing emails',
+                    'Consent — only if you sign up for the newsletter on the website',
+                  ],
+                  [
                     'Analyse anonymised usage patterns to improve the app',
                     'Legitimate interests — product improvement benefits all users',
                   ],
@@ -383,10 +398,12 @@ export default function PrivacyPolicy({ embedded = false }: { embedded?: boolean
                 4.2 Consent
               </h3>
               <p className="text-text-secondary leading-relaxed">
-                We do not currently rely on consent as a lawful basis for any core processing. If we
-                introduce optional features in the future that rely on consent (for example, marketing
-                emails or optional analytics), we will ask for your explicit, informed consent at that
-                point, and you will be able to withdraw it at any time.
+                We do not rely on consent as a lawful basis for core processing of the Ferro Maps
+                app. If you sign up for the newsletter on the website, we send you Ferro Maps news,
+                tips and marketing emails on the basis of your consent. You can withdraw that consent
+                at any time, as described in Section 10.8. If we introduce other optional features
+                that rely on consent (for example, optional analytics), we will ask for your explicit,
+                informed consent at that point, and you will be able to withdraw it at any time.
               </p>
             </section>
 
@@ -701,6 +718,11 @@ export default function PrivacyPolicy({ embedded = false }: { embedded?: boolean
                     'Managing the launch waitlist',
                   ],
                   [
+                    'Newsletter sign-up (email, time of sign-up, and record of consent)',
+                    'Until you unsubscribe or ask to be removed',
+                    'Sending the Ferro Maps news, tips and marketing emails you agreed to receive',
+                  ],
+                  [
                     'Support correspondence',
                     '24 months after the last message in the thread',
                     'Resolving follow-up queries',
@@ -852,7 +874,9 @@ export default function PrivacyPolicy({ embedded = false }: { embedded?: boolean
                     10.8 Withdrawing consent
                   </h3>
                   <p className="text-text-secondary leading-relaxed">
-                    Where we rely on your consent, you can withdraw it at any time.
+                    Where we rely on your consent, you can withdraw it at any time. You can
+                    unsubscribe from the newsletter, or withdraw that consent, by using the
+                    unsubscribe link in any newsletter email or by emailing the address in Section 15.
                   </p>
                 </div>
                 <div>

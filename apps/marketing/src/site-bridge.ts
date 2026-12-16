@@ -72,6 +72,40 @@ async function joinWaitlist(email: string, consentGiven: boolean): Promise<'ok' 
   }
 }
 
+// Newsletter rows share the waitlist collection, which already allows a signed-out
+// create. The id prefix keeps them off older waitlist documents (those use the
+// bare encoded email, and updates are denied). source marks the row so it can be
+// filtered out of waitlist counts. Keep the prefix in step with
+// sendWaitlistWelcomeEmail, which must not email these signups.
+const NEWSLETTER_DOC_PREFIX = 'newsletter_'
+
+// 32 random bytes, base64url, no padding. Same shape the unsubscribe function accepts.
+function newUnsubscribeToken(): string {
+  const bytes = new Uint8Array(32)
+  crypto.getRandomValues(bytes)
+  let binary = ''
+  for (const byte of bytes) binary += String.fromCharCode(byte)
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '')
+}
+
+async function joinNewsletter(email: string, consentGiven: boolean): Promise<'ok' | 'duplicate'> {
+  const docId = NEWSLETTER_DOC_PREFIX + encodeEmailToDocId(email)
+  try {
+    await setDoc(doc(db, 'waitlist', docId), {
+      email,
+      signedUpAt: serverTimestamp(),
+      consentGiven,
+      source: 'newsletter',
+      unsubscribeToken: newUnsubscribeToken(),
+    })
+    return 'ok'
+  } catch (unknownError: unknown) {
+    const firebaseError = unknownError as { code?: string }
+    if (firebaseError.code === 'permission-denied') return 'duplicate'
+    throw unknownError
+  }
+}
+
 function detach(form: HTMLFormElement): HTMLFormElement {
   const clone = form.cloneNode(true) as HTMLFormElement
   form.replaceWith(clone)
@@ -150,6 +184,42 @@ function wireJobs(form: HTMLFormElement) {
   })
 }
 
+function wireNewsletter(form: HTMLFormElement) {
+  form = detach(form)
+  const emailInput = () => form.querySelector<HTMLInputElement>('input[type="email"]')
+  form.addEventListener('submit', (event) => {
+    event.preventDefault()
+    const email = formText(form, 'email')
+    if (email.length > 320 || !EMAIL_PATTERN.test(email)) {
+      showStatus(form, 'Please enter a valid email address.', false)
+      emailInput()?.setAttribute('aria-invalid', 'true')
+      emailInput()?.focus()
+      return
+    }
+    emailInput()?.removeAttribute('aria-invalid')
+    if (!hasConsent(form)) return
+    const button = form.querySelector<HTMLButtonElement>('button[type="submit"]')
+    if (button) button.disabled = true
+    void joinNewsletter(email, consentBox(form)?.checked === true)
+      .then((result) => {
+        if (result === 'duplicate') {
+          showStatus(form, "You're already signed up for Ferro Maps news.", true)
+          if (button) button.disabled = false
+          return
+        }
+        showStatus(form, "You're signed up. We'll send Ferro Maps news and tips to this email.", true)
+        form.classList.add('done')
+        form.querySelectorAll<HTMLInputElement | HTMLButtonElement>('input, button').forEach((control) => {
+          control.disabled = true
+        })
+      })
+      .catch(() => {
+        showStatus(form, "We couldn't save that just now. Please try again.", false)
+        if (button) button.disabled = false
+      })
+  })
+}
+
 function wireContact(form: HTMLFormElement) {
   form = detach(form)
   form.addEventListener('submit', (event) => {
@@ -221,6 +291,16 @@ try {
   showAccountDeletedNotice()
 } catch {
   // sessionStorage can be unavailable (privacy modes); the notice is optional.
+}
+
+const newsletter = document.querySelector<HTMLFormElement>('#newsletter-form')
+if (newsletter) wireNewsletter(newsletter)
+
+// Keep the function name in step with functions/src/newsletter/unsubscribe.ts.
+const unsubscribeForm = document.querySelector<HTMLFormElement>('#unsubscribe-form')
+const projectId = import.meta.env.VITE_FIREBASE_PROJECT_ID
+if (unsubscribeForm && typeof projectId === 'string' && /^[a-z0-9-]{6,30}$/.test(projectId)) {
+  unsubscribeForm.action = `https://europe-west2-${projectId}.cloudfunctions.net/unsubscribeNewsletter`
 }
 
 const gold = document.querySelector<HTMLFormElement>('form.wait')

@@ -17,7 +17,14 @@ export const sendWaitlistWelcomeEmail = onDocumentCreated(
       return;
     }
 
-    const {email} = data as {email: string};
+    const {email, source} = data as {email?: string; source?: string};
+    // Newsletter signups are stored in waitlist so the existing public create
+    // rule can accept them. They are not launch-waitlist signups, and this
+    // function must not email them. The id prefix matches site-bridge.ts.
+    if (source === "newsletter" || event.params.docId.startsWith("newsletter_")) {
+      logger.info("sendWaitlistWelcomeEmail: newsletter signup, no email sent");
+      return;
+    }
     if (!email) {
       logger.warn("sendWaitlistWelcomeEmail: no email field on document, skipping");
       return;
