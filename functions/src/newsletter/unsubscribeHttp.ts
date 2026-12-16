@@ -1,0 +1,54 @@
+import {onRequest} from "firebase-functions/v2/https";
+import {getFirestore, type Firestore} from "firebase-admin/firestore";
+import type {Request, Response} from "express";
+import {
+  readUnsubscribeRequest,
+  unsubscribeNewsletterToken,
+  unsubscribeRedirect,
+  type UnsubscribeStore,
+} from "./unsubscribe";
+
+function storeFor(db: Firestore): UnsubscribeStore {
+  return {
+    async findByToken(token) {
+      const snap = await db.collection("waitlist").where("unsubscribeToken", "==", token).limit(5).get();
+      return snap.docs.map((doc) => ({id: doc.id, source: doc.get("source")}));
+    },
+    async delete(id) {
+      await db.collection("waitlist").doc(id).delete();
+    },
+  };
+}
+
+export async function handleUnsubscribe(req: Request, res: Response, store: UnsubscribeStore): Promise<void> {
+  res.setHeader("Referrer-Policy", "no-referrer");
+  res.setHeader("Cache-Control", "no-store");
+  const decision = readUnsubscribeRequest(
+    req.method,
+    req.query as Record<string, unknown>,
+    req.body as Record<string, unknown> | undefined
+  );
+  if (decision.action === "reject") {
+    res.redirect(303, unsubscribeRedirect("invalid"));
+    return;
+  }
+  if (decision.action === "get") {
+    res.redirect(302, decision.token ? unsubscribeRedirect("confirm", decision.token) : unsubscribeRedirect("invalid"));
+    return;
+  }
+  await unsubscribeNewsletterToken(store, decision.token);
+  if (decision.respond === "one-click") {
+    res.status(200).send("");
+    return;
+  }
+  res.redirect(303, unsubscribeRedirect("done"));
+}
+
+// Public HTTP function. invoker "public" is applied when this function is
+// deployed; nothing here changes IAM now. No secret.
+export const unsubscribeNewsletter = onRequest(
+  {region: "europe-west2", invoker: "public", cors: false, timeoutSeconds: 15, memory: "256MiB"},
+  async (req, res) => {
+    await handleUnsubscribe(req, res, storeFor(getFirestore()));
+  }
+);

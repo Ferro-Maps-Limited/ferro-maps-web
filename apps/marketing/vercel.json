@@ -5,7 +5,7 @@
     { "source": "/v2/index.html", "destination": "/", "statusCode": 301 },
     { "source": "/v2/:page(how-it-works|jobs|mission|socials|stories|contact).html", "destination": "/:page", "statusCode": 301 },
     { "source": "/v2/:path*", "destination": "/:path*", "statusCode": 301 },
-    { "source": "/:page(how-it-works|jobs|mission|socials|stories|contact)/", "destination": "/:page", "statusCode": 301 },
+    { "source": "/:page(how-it-works|jobs|mission|socials|stories|contact|unsubscribe)/", "destination": "/:page", "statusCode": 301 },
     { "source": "/privacy", "destination": "/privacy-policy", "statusCode": 301 },
     { "source": "/terms", "destination": "/terms-conditions", "statusCode": 301 }
   ],
@@ -19,6 +19,7 @@
     { "source": "/contact", "destination": "/site/contact.html" },
     { "source": "/privacy-policy", "destination": "/site/privacy-policy.html" },
     { "source": "/terms-conditions", "destination": "/site/terms-conditions.html" },
+    { "source": "/unsubscribe", "destination": "/site/unsubscribe.html" },
     { "source": "/(.*)", "destination": "/app.html" }
   ]
 }

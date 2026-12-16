@@ -137,6 +137,12 @@ img { display: block; max-width: 100%; }
   .news .sub input { flex: none; width: 100%; height: 54px; }
   .news .sub .btn { width: 100%; }
 }
+.page-head[hidden] { display: none !important; }
+.unsub { display: grid; gap: 16px; justify-items: start; max-width: 36em; }
+.unsub .note { font-size: 15px; line-height: 1.45; color: var(--ink-2); }
+@media (max-width: 809px) {
+  .unsub .btn { width: 100%; }
+}
 
 
 body { padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }

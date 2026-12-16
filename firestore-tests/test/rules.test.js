@@ -413,6 +413,26 @@ test("a signed-out newsletter signup is created once and kept apart from the wai
   await assertFails(deleteDoc(doc(admin, "waitlist", "newsletter_ada_example_com")));
 });
 
+test("removing a newsletter signup lets that email sign up again", async () => {
+  const anon = env.unauthenticatedContext().firestore();
+  const signup = {
+    email: "ada@example.com",
+    signedUpAt: serverTimestamp(),
+    consentGiven: true,
+    source: "newsletter",
+    unsubscribeToken: "a".repeat(43),
+  };
+  await assertSucceeds(setDoc(doc(anon, "waitlist", "newsletter_ada_example_com"), signup));
+  await assertFails(deleteDoc(doc(anon, "waitlist", "newsletter_ada_example_com")));
+  await env.withSecurityRulesDisabled(async (context) => {
+    await deleteDoc(doc(context.firestore(), "waitlist", "newsletter_ada_example_com"));
+  });
+  await assertSucceeds(setDoc(doc(anon, "waitlist", "newsletter_ada_example_com"), {
+    ...signup,
+    unsubscribeToken: "b".repeat(43),
+  }));
+});
+
 test("signup allowlist, server-only Gold fields, and the device hash are named", () => {
   assert.match(RULES, /function signupUserKeys\(\)/);
   assert.match(RULES, /function serverOnlyUserKeys\(\)/);

@@ -79,6 +79,15 @@ async function joinWaitlist(email: string, consentGiven: boolean): Promise<'ok' 
 // sendWaitlistWelcomeEmail, which must not email these signups.
 const NEWSLETTER_DOC_PREFIX = 'newsletter_'
 
+// 32 random bytes, base64url, no padding. Same shape the unsubscribe function accepts.
+function newUnsubscribeToken(): string {
+  const bytes = new Uint8Array(32)
+  crypto.getRandomValues(bytes)
+  let binary = ''
+  for (const byte of bytes) binary += String.fromCharCode(byte)
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '')
+}
+
 async function joinNewsletter(email: string, consentGiven: boolean): Promise<'ok' | 'duplicate'> {
   const docId = NEWSLETTER_DOC_PREFIX + encodeEmailToDocId(email)
   try {
@@ -87,6 +96,7 @@ async function joinNewsletter(email: string, consentGiven: boolean): Promise<'ok
       signedUpAt: serverTimestamp(),
       consentGiven,
       source: 'newsletter',
+      unsubscribeToken: newUnsubscribeToken(),
     })
     return 'ok'
   } catch (unknownError: unknown) {
@@ -285,6 +295,13 @@ try {
 
 const newsletter = document.querySelector<HTMLFormElement>('#newsletter-form')
 if (newsletter) wireNewsletter(newsletter)
+
+// Keep the function name in step with functions/src/newsletter/unsubscribe.ts.
+const unsubscribeForm = document.querySelector<HTMLFormElement>('#unsubscribe-form')
+const projectId = import.meta.env.VITE_FIREBASE_PROJECT_ID
+if (unsubscribeForm && typeof projectId === 'string' && /^[a-z0-9-]{6,30}$/.test(projectId)) {
+  unsubscribeForm.action = `https://europe-west2-${projectId}.cloudfunctions.net/unsubscribeNewsletter`
+}
 
 const gold = document.querySelector<HTMLFormElement>('form.wait')
 if (gold) wireGold(gold)
