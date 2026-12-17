@@ -33,6 +33,9 @@ export type NewsletterButton = {
   label: string;
   href: string;
   tone: "ink" | "accent";
+  // Official store badge. When set, the button is this image instead of a
+  // coloured pill. PNG only: Gmail and Outlook drop SVG.
+  badge?: {src: string; width: number; height: number; alt: string};
 };
 
 export type NewsletterBlock =
@@ -100,6 +103,21 @@ function blockHtml(block: NewsletterBlock): string {
                 <tr>
                   <td class="note-text" style="padding:16px 18px;font-family:${NEWSLETTER_FONT};font-size:15px;line-height:1.5;color:${INK};">${escapeHtml(block.text)}</td>
                 </tr>
+              </table>`;
+  }
+  if (block.buttons.length > 0 && block.buttons.every((button) => button.badge)) {
+    const badgeCells = block.buttons.map((button, index) => {
+      const badge = button.badge;
+      if (!badge) return "";
+      const href = safeHttps(button.href);
+      const src = safeHttps(badge.src);
+      const pad = index === 0 ? "0" : "0 0 0 12px";
+      return `<td valign="middle" style="padding:${pad};vertical-align:middle;">
+                    <a href="${href}" style="display:inline-block;text-decoration:none;border:0;"><img src="${src}" width="${badge.width}" height="${badge.height}" alt="${escapeHtml(badge.alt)}" style="display:block;border:0;outline:none;text-decoration:none;width:${badge.width}px;height:${badge.height}px;"></a>
+                  </td>`;
+    }).join("");
+    return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:6px 0 8px;">
+                <tr>${badgeCells}</tr>
               </table>`;
   }
   const [first, second] = block.buttons;

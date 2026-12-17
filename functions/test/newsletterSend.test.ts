@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import {describe, it} from "node:test";
 import type {Request, Response} from "express";
-import {APPLE_STORE_URL, PLAY_STORE_URL, getNewsletterIssue} from "../src/newsletter/issues";
+import {
+  APPLE_STORE_URL,
+  APP_STORE_BADGE_URL,
+  GOOGLE_PLAY_BADGE_URL,
+  PLAY_STORE_URL,
+  getNewsletterIssue,
+} from "../src/newsletter/issues";
 import {newsletterRecipient, selectRecipients, type WaitlistRow} from "../src/newsletter/recipients";
 import {firebaseTokenFromHeaders, handleSendNewsletter, readSendRequest} from "../src/newsletter/sendHttp";
 import {
@@ -131,8 +137,12 @@ describe("newsletter template", () => {
     assert.match(rendered.html, /class="note"/);
     assert.ok(rendered.html.includes(`href="${APPLE_STORE_URL}"`));
     assert.ok(rendered.html.includes(`href="${PLAY_STORE_URL}"`));
-    assert.ok(rendered.html.includes(">Download for iPhone</"));
-    assert.ok(rendered.html.includes(">Get it on Android</"));
+    assert.ok(rendered.html.includes(`src="${APP_STORE_BADGE_URL}"`));
+    assert.ok(rendered.html.includes(`src="${GOOGLE_PLAY_BADGE_URL}"`));
+    assert.ok(rendered.html.includes("alt=\"Download on the App Store\""));
+    assert.ok(rendered.html.includes("alt=\"Get it on Google Play\""));
+    assert.ok(APP_STORE_BADGE_URL.endsWith(".png") && GOOGLE_PLAY_BADGE_URL.endsWith(".png"));
+    assert.equal(rendered.html.includes(">Download for iPhone</"), false);
     assert.ok(rendered.html.includes(`href="${page}"`));
     assert.ok(rendered.html.includes(">Unsubscribe</a>"));
     assert.ok(rendered.html.includes(CONSENT_LINE.replace(/'/g, "&#39;")));
@@ -143,7 +153,6 @@ describe("newsletter template", () => {
     assert.match(rendered.html, /max-width:600px/);
     assert.match(rendered.html, /<table/);
     assert.match(rendered.html, /prefers-color-scheme:\s*dark/);
-    assert.match(rendered.html, /v:roundrect/);
     assert.match(rendered.html, /mso-hide:all/);
   });
 
@@ -173,6 +182,8 @@ describe("newsletter template", () => {
     assert.equal(rendered.subject, "A later note");
     assert.ok(shown(rendered.html).includes("Hello again."));
     assert.ok(rendered.html.includes("https://www.ferromaps.com/"));
+    assert.ok(rendered.html.includes(">Open Ferro</"));
+    assert.match(rendered.html, /v:roundrect/);
     assert.equal(rendered.html.includes("Find a car park"), false);
     assert.ok(rendered.html.includes(NEWSLETTER_LOGO_URL));
     assert.ok(rendered.text.includes(`${CONSENT_LINE} Unsubscribe: ${page}`));

@@ -6,6 +6,9 @@ import type {NewsletterIssue} from "./template";
 
 export const APPLE_STORE_URL = "https://apps.apple.com/app/id6783352319";
 export const PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=com.ferromaps.android";
+// Official badges as PNG, served by the marketing site.
+export const APP_STORE_BADGE_URL = "https://www.ferromaps.com/site/assets/badges/app-store-en-gb.png";
+export const GOOGLE_PLAY_BADGE_URL = "https://www.ferromaps.com/site/assets/badges/google-play-en-email.png";
 
 const ISSUE_1: NewsletterIssue = {
   id: "issue-1",
@@ -28,8 +31,18 @@ const ISSUE_1: NewsletterIssue = {
     {
       kind: "buttons",
       buttons: [
-        {label: "Download for iPhone", href: APPLE_STORE_URL, tone: "ink"},
-        {label: "Get it on Android", href: PLAY_STORE_URL, tone: "accent"},
+        {
+          label: "Download for iPhone",
+          href: APPLE_STORE_URL,
+          tone: "ink",
+          badge: {src: APP_STORE_BADGE_URL, width: 120, height: 40, alt: "Download on the App Store"},
+        },
+        {
+          label: "Get it on Android",
+          href: PLAY_STORE_URL,
+          tone: "accent",
+          badge: {src: GOOGLE_PLAY_BADGE_URL, width: 134, height: 40, alt: "Get it on Google Play"},
+        },
       ],
     },
   ],
