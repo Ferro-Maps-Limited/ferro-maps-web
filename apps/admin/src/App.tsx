@@ -9,6 +9,7 @@ import Drivers from './pages/Drivers'
 import Settings from './pages/Settings'
 import Messages from './pages/Messages'
 import Waitlist from './pages/Waitlist'
+import Newsletter from './pages/Newsletter'
 import SystemHealth from './pages/SystemHealth'
 import DriverProfile from './pages/DriverProfile'
 import LiveMap from './pages/LiveMap'
@@ -75,6 +76,14 @@ export default function App() {
             element={
               <ProtectedRoute>
                 <Waitlist />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/newsletter"
+            element={
+              <ProtectedRoute>
+                <Newsletter />
               </ProtectedRoute>
             }
           />

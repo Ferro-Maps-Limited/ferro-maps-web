@@ -782,6 +782,61 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // Newsletter opt-in from the apps. A driver writes only their own choice
+    // and the wording they agreed to; onNewsletterPreferenceWritten takes the
+    // email from their profile and writes rowId, state and syncedAt.
+    match /newsletterPreferences/{uid} {
+      function prefKeys() {
+        return ['subscribed', 'consentText', 'platform', 'updatedAt'];
+      }
+      function validPref() {
+        return request.resource.data.subscribed is bool
+            && request.resource.data.updatedAt == request.time
+            && (!('platform' in request.resource.data)
+                || request.resource.data.platform in ['ios', 'android'])
+            && (request.resource.data.subscribed == false
+                || (request.resource.data.consentText is string
+                    && request.resource.data.consentText.size() > 0
+                    && request.resource.data.consentText.size() <= 300));
+      }
+      allow read: if request.auth != null && (request.auth.uid == uid || isAdmin());
+      allow create: if request.auth != null
+                    && request.auth.uid == uid
+                    && request.resource.data.keys().hasOnly(prefKeys())
+                    && request.resource.data.keys().hasAll(['subscribed', 'updatedAt'])
+                    && validPref();
+      allow update: if request.auth != null
+                    && request.auth.uid == uid
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(prefKeys())
+                    && validPref();
+      allow delete: if false;
+    }
+
+    // Newsletter sends from the admin dashboard. onNewsletterSendRequest
+    // checks the admin claim again and writes the outcome back.
+    match /newsletterSendRequests/{requestId} {
+      allow create: if isAdmin()
+                    && request.resource.data.keys().hasOnly([
+                         'requestedBy', 'issueId', 'mode', 'to', 'status', 'createdAt'
+                       ])
+                    && request.resource.data.keys().hasAll([
+                         'requestedBy', 'issueId', 'mode', 'status', 'createdAt'
+                       ])
+                    && request.resource.data.requestedBy == request.auth.uid
+                    && request.resource.data.issueId is string
+                    && request.resource.data.issueId.matches('^[a-z0-9][a-z0-9-]{0,40}$')
+                    && request.resource.data.mode in ['dry-run', 'test', 'send']
+                    && ((request.resource.data.mode == 'test'
+                         && request.resource.data.to is string
+                         && request.resource.data.to.size() <= 320)
+                        || (request.resource.data.mode != 'test'
+                            && !('to' in request.resource.data)))
+                    && request.resource.data.status == 'pending'
+                    && request.resource.data.createdAt == request.time;
+      allow read: if isAdmin();
+      allow update, delete: if false;
+    }
+
     // Rate limits — Cloud Functions only (Admin SDK bypasses rules)
     match /rateLimits/{docId} {
       allow read, write: if false;

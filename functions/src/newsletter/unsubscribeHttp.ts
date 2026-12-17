@@ -1,5 +1,5 @@
 import {onRequest} from "firebase-functions/v2/https";
-import {getFirestore, type Firestore} from "firebase-admin/firestore";
+import {FieldValue, getFirestore, type Firestore} from "firebase-admin/firestore";
 import type {Request, Response} from "express";
 import {
   readUnsubscribeRequest,
@@ -15,7 +15,18 @@ function storeFor(db: Firestore): UnsubscribeStore {
       return snap.docs.map((doc) => ({id: doc.id, source: doc.get("source")}));
     },
     async delete(id) {
-      await db.collection("waitlist").doc(id).delete();
+      // An app signup carries the driver's uid: turn their switch off too.
+      const ref = db.collection("waitlist").doc(id);
+      const uid = (await ref.get()).get("uid");
+      await ref.delete();
+      if (typeof uid === "string" && /^[A-Za-z0-9]{1,128}$/.test(uid)) {
+        await db.collection("newsletterPreferences").doc(uid).set({
+          subscribed: false,
+          rowId: FieldValue.delete(),
+          state: "unsubscribed",
+          syncedAt: FieldValue.serverTimestamp(),
+        }, {merge: true});
+      }
     },
   };
 }

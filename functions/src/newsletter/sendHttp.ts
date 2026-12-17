@@ -42,7 +42,7 @@ import {
   type OutboundMail,
 } from "./sendIssue";
 
-const sendgridApiKey = defineSecret("SENDGRID_API_KEY");
+export const sendgridApiKey = defineSecret("SENDGRID_API_KEY");
 
 // Same sender as sendWaitlistWelcomeEmail.
 const FROM_EMAIL = "admin@ferromaps.com";
@@ -220,11 +220,11 @@ export function firestoreNewsletterStore(db: Firestore): NewsletterStore {
   };
 }
 
-function projectId(): string {
+export function newsletterProjectId(): string {
   return process.env.GCLOUD_PROJECT || process.env.GCP_PROJECT || "";
 }
 
-async function sendWithSendGrid(mail: OutboundMail): Promise<void> {
+export async function sendWithSendGrid(mail: OutboundMail): Promise<void> {
   sgMail.setApiKey(sendgridApiKey.value());
   await sgMail.send({
     from: {email: FROM_EMAIL, name: FROM_NAME},
@@ -266,7 +266,7 @@ export const sendNewsletterIssue = onRequest(
           mode: request.mode,
           to: request.mode === "test" ? request.to : undefined,
           actorUid,
-          projectId: projectId(),
+          projectId: newsletterProjectId(),
           store: firestoreNewsletterStore(db),
           sendMail: sendWithSendGrid,
         });

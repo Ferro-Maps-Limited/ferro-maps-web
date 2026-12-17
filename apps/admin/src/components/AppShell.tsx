@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { NavLink } from 'react-router-dom'
 import type { ReactNode } from 'react'
-import { LayoutDashboard, Map, Car, Flame, Send, TrendingUp, Users, MessageSquare, Settings, ChevronLeft, ChevronRight, ListChecks, Menu, LogOut, Activity, Receipt } from 'lucide-react'
+import { LayoutDashboard, Map, Car, Flame, Send, TrendingUp, Users, MessageSquare, Settings, ChevronLeft, ChevronRight, ListChecks, Menu, LogOut, Activity, Receipt, Mail } from 'lucide-react'
 import { collection, query, onSnapshot } from 'firebase/firestore'
 import { db } from '../lib/firebase'
 import { useAuth } from '../contexts/AuthContext'
@@ -77,6 +77,7 @@ export default function AppShell({ children, title }: AppShellProps) {
       heading: 'Platform',
       items: [
         { label: 'Waitlist', to: '/waitlist', icon: <ListChecks size={20} />, roles: ['admin'] },
+        { label: 'Newsletter', to: '/newsletter', icon: <Mail size={20} />, roles: ['admin'] },
         { label: 'System health', to: '/system', icon: <Activity size={20} />, roles: ['admin'] },
         { label: 'Settings', to: '/settings', icon: <Settings size={20} />, roles: ['admin'] },
       ],
