@@ -14,6 +14,8 @@ import * as crypto from "crypto";
 export * from "./sendWaitlistWelcomeEmail";
 export {unsubscribeNewsletter} from "./newsletter/unsubscribeHttp";
 export {sendNewsletterIssue} from "./newsletter/sendHttp";
+export {onNewsletterSendRequest} from "./newsletter/sendRequest";
+export {onNewsletterPreferenceWritten, onNewsletterUserDeleted} from "./newsletter/appOptIn";
 export * from "./admin/rollups";
 export * from "./admin/onConfigRequest";
 export * from "./admin/sendWeeklyReport";
