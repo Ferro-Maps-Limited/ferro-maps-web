@@ -13,6 +13,7 @@ import * as crypto from "crypto";
 
 export * from "./sendWaitlistWelcomeEmail";
 export {unsubscribeNewsletter} from "./newsletter/unsubscribeHttp";
+export {sendNewsletterIssue} from "./newsletter/sendHttp";
 export * from "./admin/rollups";
 export * from "./admin/onConfigRequest";
 export * from "./admin/sendWeeklyReport";

@@ -54,6 +54,10 @@ jobs:
         working-directory: functions
         run: npm run lint
 
+      - name: Newsletter tests
+        working-directory: functions
+        run: node --import tsx --test --test-reporter spec test/newsletterUnsubscribe.test.ts test/newsletterSend.test.ts
+
       - name: Build functions
         working-directory: functions
         run: npm run build
