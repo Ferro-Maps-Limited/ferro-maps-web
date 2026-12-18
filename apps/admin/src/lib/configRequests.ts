@@ -16,7 +16,7 @@ import { db, auth } from './firebase'
 
 const TIMEOUT_MS = 15_000
 
-export type ConfigRequestType = 'appVersion' | 'banner'
+export type ConfigRequestType = 'appVersion' | 'banner' | 'ferroFee'
 
 export type AppVersionPayload = {
   latestVersion: string
@@ -32,9 +32,12 @@ export type BannerPayload = {
   notify: boolean
 }
 
+/** Turns the £1.60 Ferro fee on or off (config/flags.ferroFee). */
+export type FerroFeePayload = { on: boolean }
+
 export function submitConfigRequest(
   type: ConfigRequestType,
-  payload: AppVersionPayload | BannerPayload,
+  payload: AppVersionPayload | BannerPayload | FerroFeePayload,
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     addDoc(collection(db, 'configRequests'), {

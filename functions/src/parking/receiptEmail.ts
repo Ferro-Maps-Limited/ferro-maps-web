@@ -244,8 +244,11 @@ function refundIntro(r: ReceiptData): string {
   const operator = r.operator ? clean(r.operator) : null;
   if (r.stage === "part_refunded") {
     const who = r.kind === "congestion" ? "TfL" : operator ?? (r.kind === "airport" ? "The airport" : "The car park");
-    const fees = r.processingPence > 0 ? "The Ferro fee and payment processing stay" : "The Ferro fee stays";
-    return `${who} charged less than the price you paid, so we've refunded the difference. ${fees} the same.`;
+    const fees = r.ferroFeePence > 0 ?
+      (r.processingPence > 0 ? "The Ferro fee and payment processing stay" : "The Ferro fee stays") :
+      (r.processingPence > 0 ? "Payment processing stays" : null);
+    return `${who} charged less than the price you paid, so we've refunded the difference.` +
+      (fees ? ` ${fees} the same.` : "");
   }
   const what = r.kind === "congestion" ? `your Congestion Charge for ${dayLabel(r.day)}` :
     r.kind === "airport" ? `your drop-off charge for ${dayLabel(r.day)}` :
@@ -304,7 +307,7 @@ function rows(r: ReceiptData, card: ReceiptCard | null | undefined): Row[] {
   if (isRefundStage(r.stage)) return [...out, ...refundRows(r, card)];
   out.push({label: CHARGE_LABELS[r.kind], value: formatPence(r.chargePence)});
   if (r.processingPence > 0) out.push({label: "Payment processing", value: formatPence(r.processingPence)});
-  out.push({label: "Ferro fee", value: formatPence(r.ferroFeePence)});
+  if (r.ferroFeePence > 0) out.push({label: "Ferro fee", value: formatPence(r.ferroFeePence)});
   out.push({label: "Total paid", value: formatPence(r.totalPence), style: "total", ruleBefore: true});
   const paidWith = cardLine(card);
   if (paidWith) out.push({label: "Paid with", value: paidWith});

@@ -2,7 +2,7 @@ import * as logger from "firebase-functions/logger";
 import {defineSecret, defineString} from "firebase-functions/params";
 import {Firestore} from "firebase-admin/firestore";
 import Stripe from "stripe";
-import {ParkingPaymentError} from "./contract";
+import {ParkingPaymentError, ferroFeeFromFlags} from "./contract";
 
 // The Stripe API key. stripeWebhook reads STRIPE_WEBHOOK_SECRET separately
 // and does not create it. A live key is accepted only when
@@ -115,6 +115,12 @@ export function assertPublishableKey(publishableKey: string, secretMode: StripeK
 export async function stripeLiveEnabled(db: Firestore): Promise<boolean> {
   const snap = await db.doc(PAYMENTS_RUNTIME).get();
   return snap.get("stripeLiveEnabled") === true;
+}
+
+/* The Ferro fee on a new payment, from config/flags.ferroFee (on unless false). */
+export async function ferroFeePenceNow(db: Firestore): Promise<number> {
+  const snap = await db.doc("config/flags").get();
+  return ferroFeeFromFlags(snap.data());
 }
 
 export async function maxPaymentPence(db: Firestore): Promise<number> {

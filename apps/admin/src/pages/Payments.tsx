@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { collection, doc, getDoc, limit, onSnapshot, orderBy, query } from 'firebase/firestore'
 import AppShell from '../components/AppShell'
 import MoneyPanel from '../components/payments/MoneyPanel'
+import FerroFeeSwitch from '../components/payments/FerroFeeSwitch'
 import MoneyRecord from '../components/payments/MoneyRecord'
 import OrderCard from '../components/payments/OrderCard'
 import AssigneeEditor from '../components/payments/AssigneeEditor'
@@ -224,6 +225,8 @@ export default function Payments() {
           onTopUp={submitFundingTopUp}
           onSetBalance={submitBankBalance}
         />
+
+        <FerroFeeSwitch />
 
         <section className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-3">

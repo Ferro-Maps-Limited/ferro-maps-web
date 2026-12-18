@@ -11,6 +11,7 @@ import {
   resolveStatus,
   retryIdempotencyKey,
   serviceFeePence,
+  ferroFeeFromFlags,
   stripeChargePence,
 } from "../src/parking/contract";
 import {
@@ -206,6 +207,37 @@ describe("parking payment requests", () => {
       return true;
     });
     assert.doesNotThrow(() => assertStripeTestKey("rk_test_example"));
+  });
+
+  it("leaves the Ferro fee off while config/flags.ferroFee is false", async () => {
+    const db = testDb(PROJECT);
+    await seedDriver();
+    await db.doc("config/flags").set({ferroFee: false}, {merge: true});
+    await db.collection("parkingPaymentRequests").doc("req-nofee").set({
+      uid: "alice",
+      v: 1,
+      action: "create",
+      placeId: "place-1",
+      visitId: "visit-nofee",
+      operator: "ringgo",
+      plate: "ab12 cde",
+      platform: "ios",
+      appVersion: "1.4.1",
+      status: "pending",
+      amount: 1,
+      createdAt: Timestamp.now(),
+    });
+    const stripe = mockStripe(shape({amount: 457}));
+    await runParkingPaymentRequest(db, stripe.stripe, db.collection("parkingPaymentRequests").doc("req-nofee"), PUBLISHABLE);
+    const request = (await db.collection("parkingPaymentRequests").doc("req-nofee").get()).data();
+    assert.equal(request?.status, "done");
+    assert.equal(request?.parkingPence, 450);
+    assert.equal(request?.feePence, 7);
+    assert.equal(request?.stripeChargePence, 7);
+    assert.equal(request?.amount, 457);
+    const stored = (await db.collection("parkingPayments").doc("pi_test1").get()).data();
+    assert.equal(stored?.amount, 457);
+    assert.equal(stored?.feePence, 7);
   });
 
   it("prices the authority amount plus the Ferro fee on Ferro's own account", async () => {
@@ -1878,6 +1910,12 @@ describe("what the driver pays on top of the charge", () => {
     assert.equal(serviceFeePence(1800), 187);
     assert.equal(serviceFeePence(2100), 192);
     assert.equal(serviceFeePence(0), 160);
+    // config/flags.ferroFee false: the Stripe charge only (Nafiu, 18 Dec 2026).
+    assert.equal(serviceFeePence(1800, 0), 27);
+    assert.equal(ferroFeeFromFlags(undefined), 160);
+    assert.equal(ferroFeeFromFlags({ferroFee: true}), 160);
+    assert.equal(ferroFeeFromFlags({surge: true}), 160);
+    assert.equal(ferroFeeFromFlags({ferroFee: false}), 0);
   });
 
   it("names both parts for the desk and the driver, and the Ferro fee alone on an older payment", () => {

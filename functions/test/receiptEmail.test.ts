@@ -318,6 +318,18 @@ describe("Ferro Autopay receipt", () => {
       .includes("Your parking on Tue 1 Dec 2026 was already paid"));
   });
 
+  it("leaves the Ferro fee row out when the payment had no Ferro fee (switch off)", () => {
+    const noFee = {...sample, ferroFeePence: 0, totalPence: 1015};
+    const lines = receiptText(noFee, visa).split("\n");
+    assert.ok(lines.includes("Payment processing: £0.35"));
+    assert.ok(lines.includes("Total paid: £10.15"));
+    assert.equal(lines.some((l) => l.startsWith("Ferro fee")), false);
+    assert.equal(receiptHtml(noFee, visa).includes("Ferro fee"), false);
+    const part = receiptText({...noFee, stage: "part_refunded", refundPence: 80}, visa).split("\n");
+    assert.equal(part[3], "Westminster City Council charged less than the price you paid, so we've refunded " +
+      "the difference. Payment processing stays the same.");
+  });
+
   it("sends a part refund as the card when the operator charged less", () => {
     const notice = refundedNotice(job({authorityChargedPence: 900, refundedPence: 80}), "charged_less");
     assert.equal(notice.id, "pi_3SecretStripeId:partial_refund");
