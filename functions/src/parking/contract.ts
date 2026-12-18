@@ -71,7 +71,10 @@ export const FLAT_STAY_GUARD_MINUTES = 120;
 /** Statuses where the driver has paid, or may still be charged, for a stay. */
 export const STAY_HOLDING_STATUSES: readonly ParkingStatus[] = ["processing", "paid", "partially_refunded"];
 
-/** Ferro's own fee on every in-app charge. */
+/**
+ * Ferro's own fee on every in-app charge. `config/flags.ferroFee` false takes
+ * it off every new payment (Nafiu, 18 Dec 2026); missing or true keeps it on.
+ */
 export const FERRO_FEE_PENCE = 160;
 /** The Stripe charge, also on every in-app charge: 1.5% of the parking or authority amount. */
 export const STRIPE_CHARGE_BASIS_POINTS = 150;
@@ -86,8 +89,13 @@ export function stripeChargePence(chargePence: number): number {
 // Ferro fee. This is `feePence` on requests and payments, so `amount` is still
 // `parkingPence + feePence` for every app version; `stripeChargePence` is its
 // Stripe part.
-export function serviceFeePence(chargePence: number): number {
-  return stripeChargePence(chargePence) + FERRO_FEE_PENCE;
+export function serviceFeePence(chargePence: number, ferroFeePence: number = FERRO_FEE_PENCE): number {
+  return stripeChargePence(chargePence) + ferroFeePence;
+}
+
+/* The Ferro fee for a new payment: 0 while config/flags.ferroFee is false. */
+export function ferroFeeFromFlags(flags: Record<string, unknown> | undefined): number {
+  return flags?.ferroFee === false ? 0 : FERRO_FEE_PENCE;
 }
 
 /** Stripe's GBP minimum. Not in the contract; a guard so a bad place price fails here. */

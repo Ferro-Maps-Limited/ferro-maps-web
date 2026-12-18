@@ -3,7 +3,8 @@ import * as logger from "firebase-functions/logger";
 import {getFirestore, FieldValue} from "firebase-admin/firestore";
 
 /**
- * Publishing an app version or a promo banner from the console.
+ * Publishing an app version or a promo banner from the console, and turning
+ * the Ferro fee on or off.
  *
  * config/* is `allow write: if false` for everyone, deliberately: a write here
  * fans a push notification out to every driver on the estate. That is not a
@@ -98,6 +99,16 @@ export const onConfigRequest = onDocumentCreated(
           `onConfigRequest: banner ${isActive ? "shown" : "hidden"} by ${request.requestedBy}` +
           `${payload.notify === true ? ", notifying drivers" : ""}`
         );
+      } else if (request.type === "ferroFee") {
+        // The £1.60 Ferro fee on new payments (Nafiu, 18 Dec 2026). config/flags
+        // has no trigger, so this notifies nobody.
+        const on = (request.payload as {on?: unknown} | undefined)?.on;
+        if (typeof on !== "boolean") {
+          await fail("Say whether the Ferro fee is on or off.");
+          return;
+        }
+        await db.doc("config/flags").set({ferroFee: on}, {merge: true});
+        logger.info(`onConfigRequest: Ferro fee turned ${on ? "on" : "off"} by ${request.requestedBy}`);
       } else {
         await fail(`Unknown request type: ${String(request.type)}`);
         return;

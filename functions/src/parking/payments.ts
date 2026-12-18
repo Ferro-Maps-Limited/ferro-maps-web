@@ -75,6 +75,7 @@ import {
   EPHEMERAL_KEY_API_VERSION,
   assertPublishableKey,
   maxPaymentPence,
+  ferroFeePenceNow,
   type StripeKeyMode,
 } from "./stripeClient";
 
@@ -354,6 +355,7 @@ async function loadPlace(
   cellId: unknown = undefined,
   opts: {extension?: boolean; stay?: ExtensionStay; nowMs?: number} = {},
 ): Promise<PricedPlace> {
+  const ferroFee = await ferroFeePenceNow(db);
   const snap = await db.collection(PLACES).doc(placeId).get();
   if (snap.exists && snap.get("payMode") === "inapp") {
     const placeOperator = canonicalOperator(snap.get("operator"));
@@ -370,7 +372,7 @@ async function loadPlace(
       name: shortText(snap.get("name"), 80),
       paymentUrl: operatorPaymentUrl(placeOperator, snap.get("paymentUrl")),
       address: placeAddress(snap.get("addr") ?? snap.get("address")),
-    }, maxPence);
+    }, maxPence, ferroFee);
   }
   // Every other payable car park: Ferro takes the payment and pays the operator.
   if (await ferroCollectsAll(db)) {
@@ -409,7 +411,7 @@ async function loadPlace(
       name: shortText(sheetPlace.n, 80),
       paymentUrl: sheetPaymentUrl(sheetPlace, placeOperator, (op) => operatorPaymentUrl(op, null)),
       address: placeAddress(sheetPlace.addr),
-    }, maxPence), maxMinutes, tariffBand: stay.tariffBand ?? null};
+    }, maxPence, ferroFee), maxMinutes, tariffBand: stay.tariffBand ?? null};
   }
   if (!snap.exists) {
     throw new ParkingPaymentError("not-found", "We couldn't find this place.");
@@ -429,8 +431,9 @@ function pricedPlace(
     address?: string | null;
   },
   maxPence: number,
+  ferroFeePence: number,
 ): PricedPlace {
-  const feePence = serviceFeePence(base.parkingPence);
+  const feePence = serviceFeePence(base.parkingPence, ferroFeePence);
   const stripePence = stripeChargePence(base.parkingPence);
   const amount = base.parkingPence + feePence;
   if (amount < MIN_TOTAL_PENCE || amount > MAX_TOTAL_PENCE) {
@@ -1231,7 +1234,7 @@ async function createCharge(
   } catch {
     throw new ParkingPaymentError("invalid-argument", "This payment request isn't valid.");
   }
-  const feePence = serviceFeePence(authorityPence);
+  const feePence = serviceFeePence(authorityPence, await ferroFeePenceNow(db));
   const stripePence = stripeChargePence(authorityPence);
   const amount = authorityPence + feePence;
   if (amount < MIN_TOTAL_PENCE || amount > MAX_TOTAL_PENCE) {

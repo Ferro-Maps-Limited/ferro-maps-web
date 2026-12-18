@@ -993,7 +993,7 @@ service cloud.firestore {
     match /configRequests/{requestId} {
       allow create: if isAdmin()
                     && request.resource.data.requestedBy == request.auth.uid
-                    && request.resource.data.type in ['appVersion', 'banner']
+                    && request.resource.data.type in ['appVersion', 'banner', 'ferroFee']
                     && request.resource.data.status == 'pending';
       allow read:   if isAdmin();
       allow update, delete: if false;
