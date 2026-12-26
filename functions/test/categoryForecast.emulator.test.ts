@@ -91,6 +91,12 @@ describe("category forecast emulator merge", () => {
       "no_prediction",
     );
     assert.equal(await commitCategoryForecasts(db, planned.patches), 2);
+    const stamped = await db.collection(HOTSPOTS_COLLECTION).doc("tm_hydro").get();
+    const forecastUpdatedAt = (stamped.get("forecastUpdatedAt") as Timestamp).toMillis();
+    const replay = planned.patches.map((patch) => ({...patch, updatedAt: "2099-08-01T12:15:00.000Z"}));
+    assert.equal(await commitCategoryForecasts(db, replay), 0);
+    const unchanged = await db.collection(HOTSPOTS_COLLECTION).doc("tm_hydro").get();
+    assert.equal((unchanged.get("forecastUpdatedAt") as Timestamp).toMillis(), forecastUpdatedAt);
 
     const hydro = await db.collection(HOTSPOTS_COLLECTION).doc("tm_hydro").get();
     assert.equal(hydro.get("name"), "Keep this name");

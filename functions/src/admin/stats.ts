@@ -2,6 +2,9 @@ import {Firestore, Timestamp} from "firebase-admin/firestore";
 import {londonDayKey, londonDayRange} from "./london";
 import {canonicalCategory} from "./categories";
 
+/** Written by the surge sheet jobs when a run finishes. See surge/feedHeartbeat.ts. */
+const FEED_HEARTBEAT_DOC = "adminStats/feedHeartbeats";
+
 /**
  * The figures behind the admin console, computed with the Admin SDK and
  * written where the console can read them.
@@ -301,27 +304,56 @@ async function recentDriverHeat(
 }
 
 /**
+ * The later of two stamps, or whichever one is present.
+ * @param {Timestamp | null} left first stamp.
+ * @param {Timestamp | null} right second stamp.
+ * @return {Timestamp | null} the later stamp.
+ */
+function laterStamp(left: Timestamp | null, right: Timestamp | null): Timestamp | null {
+  if (!left) return right;
+  if (!right) return left;
+  return left.toMillis() >= right.toMillis() ? left : right;
+}
+
+/**
+ * Last successful surge-sheet run, used when pin fetched_at is left unchanged.
+ * @param {Firestore} db the Admin SDK handle, which rules do not apply to.
+ * @return {Promise<Timestamp | null>} the heartbeat stamp, if one has been written.
+ */
+async function surgeHeartbeatAt(db: Firestore): Promise<Timestamp | null> {
+  const snap = await db.doc(FEED_HEARTBEAT_DOC).get();
+  const value = snap.get("surgeSheetAt");
+  return value instanceof Timestamp ? value : null;
+}
+
+/**
  * Newest fetch stamp per hotspot category, from a sample of each.
  * @param {Firestore} db the Admin SDK handle, which rules do not apply to.
+ * @param {Timestamp | null} surgeAt last surge-sheet heartbeat, if any.
  * @return {Promise<object>} newest fetch stamp and sample size, keyed by category.
  */
 async function sampleFeeds(
-  db: Firestore
+  db: Firestore,
+  surgeAt: Timestamp | null
 ): Promise<Record<string, {lastFetchedAt: Timestamp | null; sampled: number}>> {
   const entries = await Promise.all(
     HOTSPOT_CATEGORIES.map(async (category) => {
       const snapshot = await db
         .collection("hotspots_test")
         .where("category", "==", category)
-        .select("fetched_at")
+        .select("fetched_at", "idSource")
         .limit(FEED_SAMPLE)
         .get();
 
       let newest: Timestamp | null = null;
+      let sawSheetPin = false;
       for (const doc of snapshot.docs) {
+        if (doc.id.startsWith("sheet_") || doc.get("idSource") === "sheet_event") sawSheetPin = true;
         const fetchedAt = doc.get("fetched_at") as Timestamp | undefined;
         if (fetchedAt && (!newest || fetchedAt.toMillis() > newest.toMillis())) newest = fetchedAt;
       }
+      // Surge jobs leave fetched_at alone when the pin itself did not change.
+      if (sawSheetPin) newest = laterStamp(newest, surgeAt);
       return [category, {lastFetchedAt: newest, sampled: snapshot.size}] as const;
     })
   );
@@ -394,7 +426,8 @@ export async function computeLive(db: Firestore, previous: LiveStats | null, now
   const feedsAreStale =
     !previous?.hotspots?.feedsCheckedAt ||
     now.getTime() - previous.hotspots.feedsCheckedAt.toMillis() > FEED_REFRESH_MINUTES * 60_000;
-  const feeds = feedsAreStale ? await sampleFeeds(db) : previous.hotspots.feeds;
+  const surgeAt = await surgeHeartbeatAt(db);
+  const feeds = feedsAreStale ? await sampleFeeds(db, surgeAt) : previous.hotspots.feeds;
 
   const [lastRun, alertState] = await Promise.all([
     db.collection("_ingest_runs").orderBy("startedAt", "desc").limit(1).get(),
@@ -428,7 +461,10 @@ export async function computeLive(db: Firestore, previous: LiveStats | null, now
       driverPins,
       expired,
       byCategory: Object.fromEntries(HOTSPOT_CATEGORIES.map((category, i) => [category, categoryCounts[i]])),
-      lastFetchedAt: (latestFetch.docs[0]?.get("fetched_at") as Timestamp | undefined) ?? null,
+      lastFetchedAt: laterStamp(
+        (latestFetch.docs[0]?.get("fetched_at") as Timestamp | undefined) ?? null,
+        surgeAt
+      ),
       feeds,
       feedsCheckedAt: feedsAreStale ? Timestamp.fromDate(now) : previous?.hotspots?.feedsCheckedAt ?? null,
     },

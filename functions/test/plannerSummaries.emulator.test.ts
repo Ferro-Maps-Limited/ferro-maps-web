@@ -134,6 +134,13 @@ describe("hotspot_forecast_summaries", () => {
     assert.equal(JSON.stringify(summary.data()).includes(docId), false);
     assert.equal(pin.get("forecast").strength, record.forecast.state === "available" ? record.forecast.strength : undefined);
 
+    const summaryUpdatedAt = (summary.get("updatedAt") as Timestamp).toMillis();
+    await commitStadiumEvents(db, [record], ON);
+    const replayed = await linked(docId);
+    assert.equal(replayed.length, 1);
+    assert.equal(replayed[0].id, rows[0].id);
+    assert.equal((replayed[0].summary.get("updatedAt") as Timestamp).toMillis(), summaryUpdatedAt);
+
     const closed = planStadiumEvents({
       now: new Date("2026-01-15T21:00:00.000Z"),
       events: matrix(EVENTS_HEADERS, [eventRow(id, "2026-01-15", "NO", "15%")]),

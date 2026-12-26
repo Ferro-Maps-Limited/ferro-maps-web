@@ -3,6 +3,7 @@ import {defineString} from "firebase-functions/params";
 import {onSchedule} from "firebase-functions/v2/scheduler";
 import {getFirestore} from "firebase-admin/firestore";
 import {commitCategoryForecasts, type CategoryForecastPatch} from "./categoryCommit.js";
+import {stampSurgeHeartbeat} from "./feedHeartbeat.js";
 import {plannerSummariesEnabled} from "./plannerSummaries.js";
 import {planCategoryForecasts, type HotspotPin} from "./categoryPlan.js";
 import {loadForecastOutcomes} from "./forecastHistoryCommit.js";
@@ -154,6 +155,7 @@ export const attachCategoryForecasts = onSchedule(SURGE_SHEET_SCHEDULE, async ()
       watchlistBlank: summary.watchlistBlank,
       watchlistMisaligned: summary.watchlistMisaligned,
     });
+    await stampSurgeHeartbeat(getFirestore(), "attachCategoryForecasts");
     return;
   }
   const log = summary.status === "error" ? logger.error : logger.info;

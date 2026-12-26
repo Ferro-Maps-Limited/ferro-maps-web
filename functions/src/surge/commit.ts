@@ -1,8 +1,9 @@
 import {GeoPoint, Timestamp, type Firestore} from "firebase-admin/firestore";
-import {HOTSPOTS_COLLECTION} from "./collections.js";
+import {FORECASTS_COLLECTION, HOTSPOTS_COLLECTION} from "./collections.js";
 import {queueForecastMirrors, type ForecastMirrorOptions} from "./forecastMirror.js";
 import {type StadiumEventRecord} from "./plan.js";
 import {assertNoPrices} from "./priceGuard.js";
+import {loadDocsById, STADIUM_VOLATILE_FIELDS, storedFieldsMatch} from "./writeDiff.js";
 
 /*
  * Phones already listen to this collection. The job never deletes a document in it.
@@ -107,17 +108,31 @@ export async function commitStadiumEvents(
     assertNoPrices(data);
     return {id: record.id, data};
   });
+  const storedPins = await loadDocsById(db, HOTSPOTS_COLLECTION, writes.map((write) => write.id));
+  const storedMirrors = await loadDocsById(db, FORECASTS_COLLECTION, writes.map((write) => write.id));
+  const mirrorOptions: ForecastMirrorOptions = {
+    ...options,
+    storedPins,
+    storedMirrors,
+  };
+  let written = 0;
   let batch = db.batch();
   let pending = 0;
   for (const write of writes) {
-    batch.set(db.collection(HOTSPOTS_COLLECTION).doc(write.id), write.data, {
-      mergeFields: Object.keys(write.data),
-    });
+    const stored = storedPins.get(write.id);
+    const pinUnchanged = storedFieldsMatch(stored, write.data, STADIUM_VOLATILE_FIELDS);
+    if (!pinUnchanged) {
+      batch.set(db.collection(HOTSPOTS_COLLECTION).doc(write.id), write.data, {
+        mergeFields: Object.keys(write.data),
+      });
+      pending += 1;
+      written += 1;
+    }
     const mirrored = await queueForecastMirrors(db, batch, [{
       id: write.id,
       fields: write.data,
-    }], "syncSurgeSheetEvents", options);
-    pending += 1 + mirrored;
+    }], "syncSurgeSheetEvents", mirrorOptions);
+    pending += mirrored;
     if (pending >= 400) {
       await batch.commit();
       batch = db.batch();
@@ -125,5 +140,5 @@ export async function commitStadiumEvents(
     }
   }
   if (pending > 0) await batch.commit();
-  return writes.length;
+  return written;
 }

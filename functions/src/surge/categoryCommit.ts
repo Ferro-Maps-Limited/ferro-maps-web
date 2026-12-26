@@ -1,8 +1,10 @@
 import {Timestamp, type Firestore} from "firebase-admin/firestore";
+import {FORECASTS_COLLECTION} from "./collections.js";
 import {HOTSPOTS_COLLECTION} from "./commit.js";
 import {type Forecast, type SheetConfidenceSource} from "./forecast.js";
 import {queueForecastMirrors, type ForecastMirrorOptions} from "./forecastMirror.js";
 import {assertNoPrices} from "./priceGuard.js";
+import {CATEGORY_VOLATILE_FIELDS, loadDocsById, storedFieldsMatch} from "./writeDiff.js";
 
 /*
  * Three fields, and nothing else, on the pin. update() refuses a missing
@@ -92,16 +94,30 @@ export async function commitCategoryForecasts(
       windows: patch.windows && patch.windows.length > 0 ? patch.windows : undefined,
     };
   });
+  const storedPins = await loadDocsById(db, HOTSPOTS_COLLECTION, writes.map((write) => write.id));
+  const storedMirrors = await loadDocsById(db, FORECASTS_COLLECTION, writes.map((write) => write.id));
+  const mirrorOptions: ForecastMirrorOptions = {
+    ...options,
+    storedPins,
+    storedMirrors,
+  };
+  let written = 0;
   let batch = db.batch();
   let pending = 0;
   for (const write of writes) {
-    batch.update(db.collection(HOTSPOTS_COLLECTION).doc(write.id), write.data);
+    const stored = storedPins.get(write.id);
+    const pinUnchanged = storedFieldsMatch(stored, write.data, CATEGORY_VOLATILE_FIELDS);
+    if (!pinUnchanged) {
+      batch.update(db.collection(HOTSPOTS_COLLECTION).doc(write.id), write.data);
+      pending += 1;
+      written += 1;
+    }
     const mirrored = await queueForecastMirrors(db, batch, [{
       id: write.id,
       fields: write.data,
       windows: write.windows,
-    }], "attachCategoryForecasts", options);
-    pending += 1 + mirrored;
+    }], "attachCategoryForecasts", mirrorOptions);
+    pending += mirrored;
     if (pending >= 400) {
       await batch.commit();
       batch = db.batch();
@@ -109,5 +125,5 @@ export async function commitCategoryForecasts(
     }
   }
   if (pending > 0) await batch.commit();
-  return writes.length;
+  return written;
 }
