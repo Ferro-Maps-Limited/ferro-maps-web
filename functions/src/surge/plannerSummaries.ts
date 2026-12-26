@@ -5,6 +5,7 @@ import {SUMMARIES_COLLECTION} from "./collections.js";
 import {percentFromConfidence} from "./confidence.js";
 import {assertNoPrices, PriceLeakError} from "./priceGuard.js";
 import {londonCalendarDate, londonLocalToUtcMs} from "./time.js";
+import {storedFieldsMatch, SUMMARY_VOLATILE_FIELDS} from "./writeDiff.js";
 
 /*
  * config/flags.plannerSummaries is the client switch. config/plannerSummaries.enabled
@@ -337,6 +338,54 @@ export function summaryKeyFromDoc(id: string, data: Record<string, unknown> | un
 export async function loadSummaryKeys(db: Firestore, hotspotId: string): Promise<ExistingSummaryKey[]> {
   const snap = await db.collection(SUMMARY_KEYS_COLLECTION).where("hotspotId", "==", hotspotId).get();
   return snap.docs.map((doc) => summaryKeyFromDoc(doc.id, doc.data()));
+}
+
+/* One scan for a writer that touches many pins, instead of one query per pin. */
+export async function loadAllSummaryKeys(db: Firestore): Promise<Map<string, ExistingSummaryKey[]>> {
+  const snap = await db.collection(SUMMARY_KEYS_COLLECTION).get();
+  const byHotspot = new Map<string, ExistingSummaryKey[]>();
+  for (const doc of snap.docs) {
+    const data = doc.data() as Record<string, unknown>;
+    const hotspotId = typeof data.hotspotId === "string" ? data.hotspotId : "";
+    if (!hotspotId) continue;
+    const list = byHotspot.get(hotspotId) ?? [];
+    list.push(summaryKeyFromDoc(doc.id, data));
+    byHotspot.set(hotspotId, list);
+  }
+  return byHotspot;
+}
+
+function keyFields(key: SummaryKeyDoc): Record<string, unknown> {
+  return {
+    hotspotId: key.hotspotId,
+    windowStart: key.windowStart,
+    windowEnd: key.windowEnd,
+    expireAt: key.expireAt,
+  };
+}
+
+/*
+ * Drop upserts whose public summary and server key already match. updatedAt
+ * is a server stamp and is ignored, so a 15-minute rewrite does not fan out.
+ */
+export async function dropUnchangedSummaryWrites(db: Firestore, plan: SummaryPlan): Promise<SummaryPlan> {
+  const upserts = plan.upserts ?? (plan.upsert ? [plan.upsert] : []);
+  if (upserts.length === 0) return plan;
+  const kept: SummaryUpsert[] = [];
+  for (const upsert of upserts) {
+    const [summary, key] = await Promise.all([
+      db.collection(SUMMARIES_COLLECTION).doc(upsert.id).get(),
+      db.collection(SUMMARY_KEYS_COLLECTION).doc(upsert.id).get(),
+    ]);
+    const summarySame = summary.exists &&
+      storedFieldsMatch(summary.data() as Record<string, unknown>, upsert.data, SUMMARY_VOLATILE_FIELDS);
+    const keySame = key.exists &&
+      storedFieldsMatch(key.data() as Record<string, unknown>, keyFields(upsert.key));
+    if (summarySame && keySame) continue;
+    kept.push(upsert);
+  }
+  if (plan.upserts) return {deletes: plan.deletes, upsert: null, upserts: kept};
+  return {deletes: plan.deletes, upsert: kept[0] ?? null};
 }
 
 /* Replace the summary so a later write cannot leave a removed field behind. */

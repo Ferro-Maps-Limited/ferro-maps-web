@@ -148,6 +148,29 @@ describe("surge sheet emulator upsert", () => {
     }
   });
 
+  it("skips a second write when only the fetch stamps would change", async () => {
+    const row = {...hospitalRow(), [EVENT_ID]: "2099-07-04-HOSP-SKIP"};
+    const first = planStadiumEvents({
+      now: NOW,
+      events: matrix(HEADERS, [row]),
+      readings: matrix(READINGS_HEADERS, []),
+    });
+    assert.equal(await commitStadiumEvents(db, first.records), 1);
+    const id = first.records[0].id;
+    const before = await db.collection(HOTSPOTS_COLLECTION).doc(id).get();
+    const fetched = (before.get("fetched_at") as Timestamp).toMillis();
+    const later = planStadiumEvents({
+      now: new Date(NOW.getTime() + 15 * 60 * 1000),
+      events: matrix(HEADERS, [row]),
+      readings: matrix(READINGS_HEADERS, []),
+    });
+    assert.equal(later.records[0].updatedFromSheetAt === first.records[0].updatedFromSheetAt, false);
+    assert.equal(await commitStadiumEvents(db, later.records), 0);
+    const after = await db.collection(HOTSPOTS_COLLECTION).doc(id).get();
+    assert.equal((after.get("fetched_at") as Timestamp).toMillis(), fetched);
+    assert.equal(after.updateTime?.toMillis(), before.updateTime?.toMillis());
+  });
+
   it("writes the Events-tab confidence figure onto the sheet pin", async () => {
     const confidenceFirst = [
       PREDICTED_SURGE_CONFIDENCE,

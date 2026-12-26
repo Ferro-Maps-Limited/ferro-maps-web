@@ -1,5 +1,5 @@
 import * as logger from "firebase-functions/logger";
-import {Timestamp, type Firestore} from "firebase-admin/firestore";
+import {FieldPath, Timestamp, type Firestore} from "firebase-admin/firestore";
 import {HOTSPOTS_COLLECTION} from "./commit.js";
 import {FORECASTS_COLLECTION} from "./collections.js";
 import {applyForecastMirror, withPinForecastFields, type ForecastMirrorOptions} from "./forecastMirror.js";
@@ -135,7 +135,16 @@ export async function commitForecastHistory(
 }
 
 export async function loadRecordedSurges(db: Firestore): Promise<RecordedSurge[]> {
-  const snap = await db.collection(HOTSPOTS_COLLECTION).get();
+  /*
+   * recordedSurgesFromPins only keeps sheet_ ids. A document-id range reads
+   * those pins and skips parking, travel, and venue docs the outcomes ignore.
+   */
+  const snap = await db.collection(HOTSPOTS_COLLECTION)
+    .orderBy(FieldPath.documentId())
+    .startAt("sheet_")
+    .endAt("sheet_\uf8ff")
+    .select("forecastHistory", "sheetEventId", "idSource")
+    .get();
   const pins: HistoryPin[] = snap.docs.map((doc) => ({
     id: doc.id,
     data: doc.data() as Record<string, unknown>,

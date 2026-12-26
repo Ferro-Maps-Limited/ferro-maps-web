@@ -27,7 +27,7 @@ export interface ExistingPlace {
 }
 
 export async function listExistingPlaces(db: Firestore): Promise<ExistingPlace[]> {
-  const snap = await db.collection(HOTSPOTS_COLLECTION).get();
+  const snap = await db.collection(HOTSPOTS_COLLECTION).select("fixedPlaceKey").get();
   return snap.docs.map((doc) => {
     const value = doc.get("fixedPlaceKey");
     const key = typeof value === "string" ? value.trim() : "";

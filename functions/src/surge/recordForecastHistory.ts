@@ -1,11 +1,16 @@
 import * as logger from "firebase-functions/logger";
 import {onSchedule} from "firebase-functions/v2/scheduler";
 import {getFirestore} from "firebase-admin/firestore";
+import {stampSurgeHeartbeat} from "./feedHeartbeat.js";
 import {commitForecastHistory} from "./forecastHistoryCommit.js";
 import {plannerSummariesEnabled} from "./plannerSummaries.js";
 import {
+  mergeForecastHistory,
   postEventOutcomes,
   proposeForecastHistory,
+  readStoredHistory,
+  sameForecastHistory,
+  storedPreEventPresent,
   type HistoryPin,
   type HistoryProposal,
 } from "./forecastHistory.js";
@@ -68,7 +73,13 @@ export async function runForecastHistory(input: {
   const proposals: HistoryProposal[] = [];
   for (const pin of pins) {
     const proposal = proposeForecastHistory(pin, input.now.getTime(), outcomes);
-    if (proposal) proposals.push(proposal);
+    if (!proposal) continue;
+    const raw = pin.data.forecastHistory;
+    if (storedPreEventPresent(raw) && !readStoredHistory(raw)?.preEvent) continue;
+    const existing = readStoredHistory(raw);
+    const merged = mergeForecastHistory(existing, proposal);
+    if (!merged || sameForecastHistory(existing, merged)) continue;
+    proposals.push(proposal);
   }
   try {
     const written = await input.commit(proposals);
@@ -109,6 +120,7 @@ export const recordForecastHistory = onSchedule(SURGE_SHEET_SCHEDULE, async () =
       known: summary.known,
       unknown: summary.unknown,
     });
+    await stampSurgeHeartbeat(getFirestore(), "recordForecastHistory");
     return;
   }
   const log = summary.status === "error" ? logger.error : logger.info;

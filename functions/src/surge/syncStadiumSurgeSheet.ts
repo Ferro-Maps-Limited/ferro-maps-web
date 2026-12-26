@@ -3,6 +3,7 @@ import {defineString} from "firebase-functions/params";
 import {onSchedule} from "firebase-functions/v2/scheduler";
 import {getFirestore} from "firebase-admin/firestore";
 import {commitStadiumEvents} from "./commit.js";
+import {stampSurgeHeartbeat} from "./feedHeartbeat.js";
 import {plannerSummariesEnabled} from "./plannerSummaries.js";
 import {loadForecastOutcomes} from "./forecastHistoryCommit.js";
 import {type RecordedSurge} from "./forecastHistory.js";
@@ -139,6 +140,7 @@ export const syncSurgeSheetEvents = onSchedule(SURGE_SHEET_SCHEDULE, async () =>
     const log = summary.status === "error" ? logger.error : logger.info;
     log("syncSurgeSheetEvents skipped", {reason: summary.reason ?? summary.status});
   }
+  if (summary.status === "ok") await stampSurgeHeartbeat(getFirestore(), "syncSurgeSheetEvents");
   await createMissingPlaces();
 });
 

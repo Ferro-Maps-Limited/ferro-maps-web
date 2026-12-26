@@ -3,11 +3,15 @@ import {FieldValue, Timestamp, type DocumentReference, type Firestore} from "fir
 import {FORECASTS_COLLECTION, HOTSPOTS_COLLECTION} from "./collections.js";
 import {
   applySummaryPlan,
+  dropUnchangedSummaryWrites,
+  loadAllSummaryKeys,
   loadSummaryKeys,
   planPlannerSummary,
   planPlannerWindows,
+  type ExistingSummaryKey,
 } from "./plannerSummaries.js";
 import {assertNoPrices} from "./priceGuard.js";
+import {MIRROR_VOLATILE_FIELDS, storedFieldsMatch} from "./writeDiff.js";
 
 /*
  * Fields copied onto hotspot_forecasts. Names and shapes match hotspots_test.
@@ -84,6 +88,10 @@ interface ForecastWriter {
 export interface ForecastMirrorOptions {
   /* Both planner switches must already be on. Missing means the caller passes false. */
   summariesEnabled?: boolean;
+  /* Pins already read by the caller. Avoids a second get of the same document. */
+  storedPins?: ReadonlyMap<string, Record<string, unknown> | undefined>;
+  /* Forecast mirrors already read by the caller. */
+  storedMirrors?: ReadonlyMap<string, Record<string, unknown> | undefined>;
 }
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
@@ -231,6 +239,10 @@ export async function queueForecastMirrors(
   options?: ForecastMirrorOptions,
 ): Promise<number> {
   const summariesEnabled = options?.summariesEnabled === true;
+  let summaryKeys: Map<string, ExistingSummaryKey[]> | undefined;
+  if (summariesEnabled) {
+    summaryKeys = await loadAllSummaryKeys(db);
+  }
   let ops = 0;
   for (const write of writes) {
     if (!write.id || write.id.includes("/")) throw new Error("forecast-id-required");
@@ -241,19 +253,39 @@ export async function queueForecastMirrors(
     if (!cleared) {
       const missing = FORECAST_MIRROR_FIELDS.some((key) => !Object.prototype.hasOwnProperty.call(fields, key));
       if (missing || summariesEnabled) {
-        const pin = await db.collection(HOTSPOTS_COLLECTION).doc(write.id).get();
-        stored = pin.exists ? pin.data() : undefined;
+        if (options?.storedPins?.has(write.id)) {
+          stored = options.storedPins.get(write.id);
+        } else {
+          const pin = await db.collection(HOTSPOTS_COLLECTION).doc(write.id).get();
+          stored = pin.exists ? pin.data() : undefined;
+        }
         if (missing) fields = withPinForecastFields(fields, stored);
       }
     }
-    ops += applyForecastMirror(batch, ref, fields, writerName);
+    let existingMirror: Record<string, unknown> | undefined;
+    if (options?.storedMirrors?.has(write.id)) {
+      existingMirror = options.storedMirrors.get(write.id);
+    } else {
+      const mirror = await ref.get();
+      existingMirror = mirror.exists ? mirror.data() as Record<string, unknown> : undefined;
+    }
+    if (cleared) {
+      if (existingMirror) ops += applyForecastMirror(batch, ref, fields, writerName);
+    } else {
+      const picked = forecastMirrorFields(fields);
+      const unchanged = Boolean(existingMirror) &&
+        hasForecastPayload(picked) &&
+        picked.window_end instanceof Timestamp &&
+        storedFieldsMatch(existingMirror, forecastMirrorFields(fields), MIRROR_VOLATILE_FIELDS);
+      if (!unchanged) ops += applyForecastMirror(batch, ref, fields, writerName);
+    }
     if (summariesEnabled) {
-      const existing = await loadSummaryKeys(db, write.id);
+      const existing = summaryKeys?.get(write.id) ?? await loadSummaryKeys(db, write.id);
       const pin = {...(stored ?? {}), ...fields};
       const plan = write.windows && write.windows.length > 0 ?
         planPlannerWindows(write.id, pin, write.windows, existing) :
         planPlannerSummary(write.id, pin, existing);
-      ops += applySummaryPlan(batch, db, plan);
+      ops += applySummaryPlan(batch, db, await dropUnchangedSummaryWrites(db, plan));
     }
   }
   return ops;
